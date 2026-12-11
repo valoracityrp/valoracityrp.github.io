@@ -4,3 +4,4 @@ exclude:
   - fivem
   - README.md
   - SETUP.md
+  - bump.sh
