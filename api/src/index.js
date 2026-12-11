@@ -400,16 +400,21 @@ async function route(req, env, url, ctx) {
     const chans = (await env.DB.prepare('SELECT * FROM channels ORDER BY sort, id').all()).results;
     const reads = Object.fromEntries((await env.DB.prepare('SELECT room, last_id FROM read_state WHERE user_id = ?').bind(u.id).all()).results.map(x => [x.room, x.last_id]));
     const lastIds = Object.fromEntries((await env.DB.prepare('SELECT room, MAX(id) last, COUNT(*) n FROM messages WHERE deleted = 0 GROUP BY room').all()).results.map(x => [x.room, x.last]));
-    const unread = async (room) => {
+    const meName = '%@' + String(u.display_name).toLowerCase() + '%', meUser = '%@' + String(u.username).toLowerCase() + '%';
+    const counts = async (room) => {
       const last = lastIds[room] || 0, seen = reads[room] || 0;
-      if (last <= seen) return 0;
-      const c = await env.DB.prepare('SELECT COUNT(*) n FROM messages WHERE room = ? AND id > ? AND deleted = 0 AND user_id != ?').bind(room, seen, u.id).first();
-      return Math.min(c.n, 99);
+      if (last <= seen) return { unread: 0, mentions: 0 };
+      const c = await env.DB.prepare(`SELECT COUNT(*) n,
+          SUM(CASE WHEN lower(m.text) LIKE ? OR lower(m.text) LIKE ? OR (lower(m.text) LIKE '%@everyone%' AND a.role IN ('mod','admin','owner')) THEN 1 ELSE 0 END) at
+        FROM messages m JOIN users a ON a.id = m.user_id WHERE m.room = ? AND m.id > ? AND m.deleted = 0 AND m.user_id != ?`)
+        .bind(meName, meUser, room, seen, u.id).first();
+      return { unread: Math.min(c.n || 0, 99), mentions: Math.min(c.at || 0, 99) };
     };
+    const unread = async (room) => (await counts(room)).unread;
     const categories = [];
     for (const c of cats) {
       const list = [];
-      for (const ch of chans.filter(x => x.category_id === c.id)) list.push({ ...ch, room: `c:${ch.id}`, unread: await unread(`c:${ch.id}`) });
+      for (const ch of chans.filter(x => x.category_id === c.id)) { const k = await counts(`c:${ch.id}`); list.push({ ...ch, room: `c:${ch.id}`, unread: k.unread, mentions: k.mentions }); }
       categories.push({ ...c, channels: list });
     }
     const dmsRows = (await env.DB.prepare('SELECT * FROM dms WHERE a = ? OR b = ?').bind(u.id, u.id).all()).results;
@@ -419,7 +424,7 @@ async function route(req, env, url, ctx) {
     for (const d of dmsRows) {
       const o = others[d.a === u.id ? d.b : d.a];
       if (!o) continue;
-      dms.push({ id: d.id, room: `d:${d.id}`, user: publicUser(o, base, online, u), unread: await unread(`d:${d.id}`), last: lastIds[`d:${d.id}`] || 0 });
+      { const n = await unread(`d:${d.id}`); dms.push({ id: d.id, room: `d:${d.id}`, user: publicUser(o, base, online, u), unread: n, mentions: n, last: lastIds[`d:${d.id}`] || 0 }); }
     }
     dms.sort((a, b) => b.last - a.last);
     const members = (await env.DB.prepare('SELECT * FROM users WHERE banned = 0 ORDER BY last_seen DESC LIMIT 500').all()).results

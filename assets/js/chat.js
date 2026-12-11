@@ -13,7 +13,8 @@
   .scroll{flex:1;overflow-y:auto;min-height:0}
   .chan{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;text-align:left;cursor:pointer;min-height:36px;padding:5px 10px;font:500 14px Inter,sans-serif;background:transparent;border:1px solid transparent;color:var(--muted)}
   .chan:hover{color:#fff;background:#0E1119}.chan.on{background:#08181C;border-color:var(--cyan);color:#fff}.chan.unread{color:#fff;font-weight:600}
-  .badge{min-width:18px;height:18px;padding:0 5px;background:var(--mag);color:#1A0420;font:700 11px Inter,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+  .badge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#E8467C;color:#fff;font:700 11px Inter,sans-serif;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--panel)}
+  .udot{width:7px;height:7px;border-radius:50%;background:#fff;flex:none;margin-left:-14px;margin-right:7px}
   .cat{display:flex;align-items:center;gap:4px;margin-top:12px}
   .cat > button:first-child{flex:1;display:flex;gap:6px;align-items:center;background:none;border:0;cursor:pointer;min-height:30px;padding:2px 4px;font:600 11px 'JetBrains Mono',monospace;letter-spacing:.1em;color:var(--muted);text-align:left}
   .iconbtn{flex:none;width:28px;height:28px;background:none;border:0;color:var(--muted);cursor:pointer;font:600 15px Inter}.iconbtn:hover{color:#fff}.iconbtn.del:hover{color:var(--red)}
@@ -137,18 +138,22 @@
   function drawChannels() {
     const admin = canSee('admin');
     let h = `<div class="cat"><button type="button" data-cat="__dm"><span>${S.closedCats.__dm ? '▸' : '▾'}</span>DIRECT MESSAGES</button></div>`;
-    if (!S.closedCats.__dm) h += S.boot.dms.map(d => `<button class="chan ${d.room === S.room ? 'on' : ''} ${d.unread ? 'unread' : ''}" data-room="${d.room}" style="margin-left:6px;width:calc(100% - 6px)"><span class="row" style="gap:8px;flex-wrap:nowrap;min-width:0">${VC.avatar(d.user, 24, { dot: true })}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.user.name)}</span></span>${d.unread && d.room !== S.room ? `<span class="badge">${d.unread}</span>` : ''}</button>`).join('') || '<p class="p small" style="padding:4px 10px">Click someone\'s name to message them.</p>';
+    if (!S.closedCats.__dm) h += S.boot.dms.map(d => `<button class="chan ${d.room === S.room ? 'on' : ''} ${d.unread && d.room !== S.room ? 'unread' : ''}" data-room="${d.room}" style="margin-left:6px;width:calc(100% - 6px)"><span class="row" style="gap:8px;flex-wrap:nowrap;min-width:0">${VC.avatar(d.user, 24, { dot: true })}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.user.name)}</span></span>${d.mentions && d.room !== S.room ? `<span class="badge" aria-label="${d.mentions} new">${d.mentions}</span>` : ''}</button>`).join('') || '<p class="p small" style="padding:4px 10px">Click someone\'s name to message them.</p>';
     for (const c of S.boot.categories) {
       const closed = S.closedCats[c.id];
-      h += `<div class="cat"><button type="button" data-cat="${c.id}"><span>${closed ? '▸' : '▾'}</span>${esc(c.name)}${c.staff_only ? '<span class="c-mag" style="margin-left:auto">◆ STAFF</span>' : ''}</button>
+      const catAt = c.channels.reduce((n, x) => n + (x.room !== S.room ? (x.mentions || 0) : 0), 0);
+      h += `<div class="cat"><button type="button" data-cat="${c.id}"><span>${closed ? '▸' : '▾'}</span>${esc(c.name)}${closed && catAt ? `<span class="badge" style="margin-left:6px">${catAt}</span>` : ''}${c.staff_only ? '<span class="c-mag" style="margin-left:auto">◆ STAFF</span>' : ''}</button>
         ${admin ? `<button class="iconbtn" data-addch="${c.id}" title="Add channel" aria-label="Add channel to ${esc(c.name)}">+</button><button class="iconbtn del" data-delcat="${c.id}" title="Remove category" aria-label="Remove category ${esc(c.name)}">×</button>` : ''}</div>`;
       for (const ch of c.channels) {
         if (closed && ch.room !== S.room) continue;
-        h += `<div class="row" style="gap:2px;padding-left:6px;flex-wrap:nowrap"><button class="chan ${ch.room === S.room ? 'on' : ''} ${ch.unread ? 'unread' : ''}" data-room="${ch.room}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.staff_only ? '◆' : '#'} ${esc(ch.name)}</span><span class="row" style="gap:4px;flex-wrap:nowrap">${ch.read_only ? '<span class="chip c-amber" style="font-size:9px;padding:1px 5px">Read-only</span>' : ''}${ch.unread && ch.room !== S.room ? `<span class="badge${S.at[ch.room] ? ' at' : ''}">${S.at[ch.room] ? '@' : ''}${ch.unread}</span>` : ''}</span></button>
+        const unr = ch.unread && ch.room !== S.room;
+        h += `<div class="row" style="gap:2px;padding-left:6px;flex-wrap:nowrap"><button class="chan ${ch.room === S.room ? 'on' : ''} ${unr ? 'unread' : ''}" data-room="${ch.room}" aria-label="${esc(ch.name)}${ch.mentions ? ', ' + ch.mentions + ' mentions' : unr ? ', new messages' : ''}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center">${unr ? '<span class="udot"></span>' : ''}${c.staff_only ? '◆' : '#'} ${esc(ch.name)}</span><span class="row" style="gap:4px;flex-wrap:nowrap">${ch.read_only ? '<span class="chip c-amber" style="font-size:9px;padding:1px 5px">Read-only</span>' : ''}${ch.mentions && ch.room !== S.room ? `<span class="badge">${ch.mentions}</span>` : ''}</span></button>
           ${admin && ch.name !== 'general' ? `<button class="iconbtn del" data-delch="${ch.id}" title="Remove channel" aria-label="Remove channel ${esc(ch.name)}">×</button>` : ''}</div>`;
       }
     }
     $('#chans').innerHTML = h;
+    const total = S.boot.dms.reduce((n, d) => n + (d.room !== S.room ? d.mentions || 0 : 0), 0) + allChannels().reduce((n, x) => n + (x.room !== S.room ? x.mentions || 0 : 0), 0);
+    document.title = (total ? `(${total}) ` : '') + 'Community Chat — Valora City Roleplay';
     $$('[data-room]', $('#chans')).forEach(b => (b.onclick = () => { openRoom(b.dataset.room); $('#side').classList.remove('show'); }));
     $$('[data-cat]').forEach(b => (b.onclick = () => { const k = b.dataset.cat; S.closedCats[k] = !S.closedCats[k]; localStorage.setItem('vc_closed_cats', JSON.stringify(S.closedCats)); drawChannels(); }));
     $$('[data-addch]').forEach(b => (b.onclick = () => addChannel(+b.dataset.addch)));
@@ -303,12 +308,16 @@
     const list = S.msgs[S.room] || [];
     const last = list.length ? list[list.length - 1].id : 0;
     const info = roomInfo(S.room);
-    if (info) { delete S.at[S.room]; setUnread(S.room, 0); }
+    if (info) setUnread(S.room, 0, 0);
     if (last) VC.api('/api/read', { body: { room: S.room, last_id: last } }).catch(() => {});
   }
-  function setUnread(room, n) {
-    for (const c of S.boot.categories) for (const ch of c.channels) if (ch.room === room) ch.unread = n;
-    for (const d of S.boot.dms) if (d.room === room) d.unread = n;
+  function setUnread(room, n, mentions) {
+    for (const c of S.boot.categories) for (const ch of c.channels) if (ch.room === room) { ch.unread = n; if (mentions != null) ch.mentions = mentions; else if (!n) ch.mentions = 0; }
+    for (const d of S.boot.dms) if (d.room === room) { d.unread = n; d.mentions = mentions != null ? mentions : n; }
+    drawChannels();
+  }
+  function addMention(room) {
+    for (const c of S.boot.categories) for (const ch of c.channels) if (ch.room === room) ch.mentions = Math.min(99, (ch.mentions || 0) + 1);
     drawChannels();
   }
 
@@ -495,7 +504,7 @@
     VC.on('del', refetch);
     VC.on('react', refetch);
     VC.on('cleared', (d) => { S.msgs[d.room] = []; S.full[d.room] = true; setUnread(d.room, 0); if (d.room === S.room) drawMsgs(); });
-    VC.on('mention', (d) => { if (d.room !== S.room) { S.at[d.room] = true; drawChannels(); } });
+    VC.on('mention', (d) => { if (d.room !== S.room) addMention(d.room); });
     VC.on('typing', (d) => { typers[d.uid] = { room: d.room, name: d.name, until: Date.now() + 5000 }; drawTyping(); });
     VC.on('close', () => { liveOn = false; drawLive(); });
     VC.on('presence', (d) => { const m = memberById(d.uid); if (m) { m.presence = d.presence; drawMembers(); } else reload(); });
