@@ -227,10 +227,10 @@
       <p class="k c-mag">// Support the city</p>
       <h2 class="h up" style="font-size:24px">Donate to Valora City</h2>
       <p class="p" style="font-size:15px;max-width:420px">${VC.esc(d.message || 'Donations help keep the server online — hosting, scripts and upkeep. Thank you for supporting the city!')}</p>
-      <div style="background:#fff;padding:12px;border:1px solid var(--line2)"><img src="${VC.esc(d.qr)}" alt="Donation QR code" style="display:block;width:260px;max-width:70vw;height:auto"></div>
+      <div style="background:#fff;padding:12px;border:1px solid var(--line2)"><img src="${VC.esc(d.qr)}" alt="Donation QR code" style="display:block;width:min(240px,34vh,70vw);height:auto"></div>
       ${d.name ? `<div class="stack" style="gap:2px"><span class="k c-muted" style="font-size:10px">Account name</span><span class="h" style="font-size:17px">${VC.esc(d.name)}</span></div>` : ''}
       <p class="small c-muted" style="margin:0">Scan with GCash, Maya, MariBank, GoTyme or any bank app that supports QR Ph.</p>
-      <p class="small" style="margin:0;border:1px dashed #78530F;padding:8px 12px;color:var(--amber)">Donations are voluntary and only help pay for hosting. You don't get in-game items, money or perks for donating.</p>
+      <p class="small" style="margin:0;border:1px dashed #78530F;padding:8px 12px;color:var(--amber)">Donations are voluntary and only help pay for Hosting, FiveM Server Key and Monthly Server Needs.</p>
       <div class="row" style="justify-content:center"><a class="btn bg sm" href="${VC.esc(d.qr)}" download="valora-donate-qr" target="_blank" rel="noopener">Save QR</a><button class="btn bp sm" type="button" data-close>Close</button></div>
     </div>`, { label: 'Donate', width: 480 });
   };

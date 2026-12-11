@@ -122,7 +122,7 @@ textarea.in{resize:vertical;line-height:1.5}
 
 /* modal + toast */
 .modal-bg{position:fixed;inset:0;z-index:80;background:rgba(2,3,6,.78);display:flex;align-items:center;justify-content:center;padding:20px;animation:vcIn .15s ease-out}
-.modal{width:100%;max-width:540px;max-height:100%;overflow-y:auto;background:var(--panel)}
+.modal{width:100%;max-width:540px;max-height:calc(100vh - 40px);overflow-y:auto;overflow-x:hidden;background:var(--panel)}
 .toasts{position:fixed;right:18px;bottom:18px;z-index:90;display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 36px))}
 .toast{padding:12px 16px;border:1px solid #164E57;background:#06161A;color:var(--cyan2);font:500 13px 'JetBrains Mono',monospace;animation:vcIn .2s ease-out;box-shadow:0 12px 30px rgba(0,0,0,.5)}
 .toast.err{border-color:#7F1D1D;background:#1F0A0E;color:#FCA5A5}
@@ -152,3 +152,11 @@ textarea.in{resize:vertical;line-height:1.5}
 kbd{font:600 11px 'JetBrains Mono',monospace;color:var(--amber);border:1px solid #78530F;padding:1px 6px}
 @media (max-width:700px){.srv-stats{border-right:0;border-bottom:1px solid var(--line)}}
 @media (max-width:480px){.srv-connect{padding:16px}.srv-cmd code{font-size:14px}}
+
+/* dark, thin scrollbars everywhere (no white default bars) */
+*{scrollbar-width:thin;scrollbar-color:#2A3142 transparent}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#2A3142;border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:#3B4458}
+::-webkit-scrollbar-corner{background:transparent}
