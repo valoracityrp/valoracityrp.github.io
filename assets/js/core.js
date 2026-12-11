@@ -36,14 +36,15 @@
   VC.roleChip = (role) => (role && role !== 'user' ? `<span class="chip role-chip r-${role}">${VC.roleName[role]}</span>` : '');
 
   // ── toasts + modals ──
-  VC.toast = (msg, kind = '') => {
+  VC.toast = (msg, kind = '', onClick) => {
     let box = VC.$('.toasts');
     if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
     const t = document.createElement('div');
     t.className = 'toast ' + kind;
     t.textContent = msg;
+    if (onClick) { t.style.cursor = 'pointer'; t.onclick = () => { t.remove(); onClick(); }; }
     box.appendChild(t);
-    setTimeout(() => t.remove(), kind === 'err' ? 6000 : 4000);
+    setTimeout(() => t.remove(), kind === 'err' ? 6000 : kind === 'mention' ? 8000 : 4000);
   };
   VC.modal = (html, opts = {}) => {
     const bg = document.createElement('div');
@@ -162,6 +163,25 @@
   };
   VC.on('kicked', (d) => { VC.setToken(''); alert(d.reason === 'Banned' ? 'You have been banned from the Valora City website.' : 'You were signed out by staff' + (d.reason ? ': ' + d.reason : '.')); location.href = 'index.html'; });
   VC.on('notify', (d) => VC.toast(d.text));
+  VC.ping = () => {
+    try {
+      const a = new (window.AudioContext || window.webkitAudioContext)();
+      [[880, 0], [1320, 0.12]].forEach(([f, t]) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, a.currentTime + t); g.gain.exponentialRampToValueAtTime(0.18, a.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + t + 0.25); o.connect(g).connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + 0.3); });
+    } catch (e) { /* no sound */ }
+  };
+  VC.on('mention', (d) => {
+    const me = VC._me;
+    if (me && me.my_presence === 'dnd') return;
+    const here = document.body.dataset.page === 'community' && location.hash.slice(1) === d.room.replace(':', '-') && !document.hidden;
+    if (here) return;
+    const go = () => { location.href = 'community.html#' + d.room.replace(':', '-'); if (document.body.dataset.page === 'community') location.reload(); };
+    const line = `${d.from} ${d.everyone ? 'pinged @everyone' : 'mentioned you'} in #${d.channel}: ${d.text}`;
+    VC.toast(line, 'mention', go);
+    VC.ping();
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try { const n = new Notification(`Valora City · #${d.channel}`, { body: `${d.from}: ${d.text}`, icon: 'assets/img/icon-192.png', tag: 'vc-' + d.room }); n.onclick = () => { window.focus(); go(); n.close(); }; } catch (e) { /* ignore */ }
+    }
+  });
   VC.on('announcement', () => VC.site(true).then(renderBanner));
 
   // ── layout ──

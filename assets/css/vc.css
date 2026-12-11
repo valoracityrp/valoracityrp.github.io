@@ -126,6 +126,7 @@ textarea.in{resize:vertical;line-height:1.5}
 .toasts{position:fixed;right:18px;bottom:18px;z-index:90;display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 36px))}
 .toast{padding:12px 16px;border:1px solid #164E57;background:#06161A;color:var(--cyan2);font:500 13px 'JetBrains Mono',monospace;animation:vcIn .2s ease-out;box-shadow:0 12px 30px rgba(0,0,0,.5)}
 .toast.err{border-color:#7F1D1D;background:#1F0A0E;color:#FCA5A5}
+.toast.mention{border-color:#78530F;background:#140F03;color:#FDE68A}
 .toast.ok{border-color:#14532D;background:#06170C;color:#BBF7D0}
 
 /* misc */

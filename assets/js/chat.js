@@ -3,7 +3,7 @@
   const { esc, $, $$ } = VC;
   const app = $('#app');
   const RANK = { user: 0, mod: 1, admin: 2, owner: 3 };
-  const S = { me: null, boot: null, room: null, msgs: {}, full: {}, reply: null, picker: null, closedCats: JSON.parse(localStorage.getItem('vc_closed_cats') || '{}'), closedGroups: { offline: true }, q: '' };
+  const S = { at: {}, me: null, boot: null, room: null, msgs: {}, full: {}, reply: null, picker: null, closedCats: JSON.parse(localStorage.getItem('vc_closed_cats') || '{}'), closedGroups: { offline: true }, q: '' };
 
   const css = document.createElement('style');
   css.textContent = `
@@ -17,7 +17,7 @@
   .cat{display:flex;align-items:center;gap:4px;margin-top:12px}
   .cat > button:first-child{flex:1;display:flex;gap:6px;align-items:center;background:none;border:0;cursor:pointer;min-height:30px;padding:2px 4px;font:600 11px 'JetBrains Mono',monospace;letter-spacing:.1em;color:var(--muted);text-align:left}
   .iconbtn{flex:none;width:28px;height:28px;background:none;border:0;color:var(--muted);cursor:pointer;font:600 15px Inter}.iconbtn:hover{color:#fff}.iconbtn.del:hover{color:var(--red)}
-  .msg{display:flex;gap:12px;padding:6px 10px;margin:0 -10px;border-left:2px solid transparent;position:relative}
+  .msg{display:flex;align-items:flex-start;gap:12px;padding:6px 10px;margin:0 -10px;border-left:2px solid transparent;position:relative}
   .msg:hover{background:#0A0C12}.msg.mention{background:#140F03;border-left-color:var(--amber)}
   .msg .ma{position:absolute;right:8px;top:-10px;display:flex;gap:4px;opacity:0;transition:opacity .12s}
   .msg:hover .ma,.msg:focus-within .ma{opacity:1}
@@ -33,6 +33,12 @@
   .member .st{font:400 11px Inter,sans-serif;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .grp{width:100%;display:flex;justify-content:space-between;background:none;border:0;cursor:pointer;min-height:32px;padding:4px 6px;font:600 11px 'JetBrains Mono',monospace;letter-spacing:.1em;color:var(--muted)}
   .chat-mobile{display:none}
+  .msg > .linkbtn{flex:none;align-self:flex-start;display:block;line-height:0;margin-top:2px}
+  .mtag{color:var(--cyan);font-weight:600}.mtag.me{color:var(--amber);background:rgba(251,191,36,.12);padding:0 3px}
+  .badge.at{background:var(--amber);color:#1A1203}
+  .mention-pop{position:absolute;left:18px;right:18px;bottom:100%;margin-bottom:6px;z-index:25;background:var(--panel);border:1px solid var(--cyan);box-shadow:0 12px 30px rgba(0,0,0,.6);max-height:260px;overflow-y:auto}
+  .mention-pop button{width:100%;display:flex;align-items:center;gap:10px;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 12px;cursor:pointer;text-align:left;color:var(--text);font:500 14px Inter,sans-serif}
+  .mention-pop button.on,.mention-pop button:hover{background:#08181C}
   .msg.new{animation:vcIn .25s ease-out}.msg.pending{opacity:.55}
   .media{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
   .media img.shot{margin-top:0}
@@ -81,9 +87,11 @@
       ? `<button type="button" class="vthumb" data-video="${esc(m.url)}" aria-label="Play video from ${esc(who)}"><video src="${esc(m.url)}#t=0.5" preload="metadata" muted playsinline></video><span class="play"><span>▶</span></span></button>`
       : `<button type="button" class="vthumb" data-yt="${esc(m.id)}" aria-label="Play YouTube video from ${esc(who)}"><img src="https://i.ytimg.com/vi/${esc(m.id)}/hqdefault.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="play"><span>▶</span></span></button>`).join('')}</div>`;
   }
+  const isMe = (t) => { t = t.toLowerCase(); return t === 'everyone' || t === 'here' || t === String(S.me.name).toLowerCase() || t === String(S.me.username).toLowerCase(); };
+  const mentionsMe = (text) => ((text || '').match(/@([\w.\-]{2,32})/g) || []).some(t => isMe(t.slice(1)));
   function linkify(s) {
     return esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener nofollow ugc">$1</a>')
-      .replace(new RegExp('@' + S.me.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<strong class="c-amber">${m}</strong>`);
+      .replace(/(^|[\s(])@([\w.\-]{2,32})/g, (m, pre, name) => `${pre}<span class="mtag${isMe(name) ? ' me' : ''}">@${name}</span>`);
   }
 
   // ── layout ──
@@ -116,7 +124,10 @@
       </aside>
     </div>`;
     $('#composer').onsubmit = send;
-    $('#msg').addEventListener('input', () => { if ($('#msg').value.trim()) sendTyping(); });
+    $('#msg').addEventListener('input', () => { if ($('#msg').value.trim()) sendTyping(); mentionPop(); });
+    $('#msg').addEventListener('keydown', mentionKeys);
+    $('#msg').addEventListener('blur', () => setTimeout(() => closePop(), 150));
+    $('#composer').style.position = 'relative';
     $('#attach').onclick = attach;
     $('#msearch').oninput = (e) => { S.q = e.target.value.toLowerCase(); drawMembers(); };
     if ($('#addcat')) $('#addcat').onclick = addCategory;
@@ -133,7 +144,7 @@
         ${admin ? `<button class="iconbtn" data-addch="${c.id}" title="Add channel" aria-label="Add channel to ${esc(c.name)}">+</button><button class="iconbtn del" data-delcat="${c.id}" title="Remove category" aria-label="Remove category ${esc(c.name)}">×</button>` : ''}</div>`;
       for (const ch of c.channels) {
         if (closed && ch.room !== S.room) continue;
-        h += `<div class="row" style="gap:2px;padding-left:6px;flex-wrap:nowrap"><button class="chan ${ch.room === S.room ? 'on' : ''} ${ch.unread ? 'unread' : ''}" data-room="${ch.room}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.staff_only ? '◆' : '#'} ${esc(ch.name)}</span><span class="row" style="gap:4px;flex-wrap:nowrap">${ch.read_only ? '<span class="chip c-amber" style="font-size:9px;padding:1px 5px">Read-only</span>' : ''}${ch.unread && ch.room !== S.room ? `<span class="badge">${ch.unread}</span>` : ''}</span></button>
+        h += `<div class="row" style="gap:2px;padding-left:6px;flex-wrap:nowrap"><button class="chan ${ch.room === S.room ? 'on' : ''} ${ch.unread ? 'unread' : ''}" data-room="${ch.room}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.staff_only ? '◆' : '#'} ${esc(ch.name)}</span><span class="row" style="gap:4px;flex-wrap:nowrap">${ch.read_only ? '<span class="chip c-amber" style="font-size:9px;padding:1px 5px">Read-only</span>' : ''}${ch.unread && ch.room !== S.room ? `<span class="badge${S.at[ch.room] ? ' at' : ''}">${S.at[ch.room] ? '@' : ''}${ch.unread}</span>` : ''}</span></button>
           ${admin && ch.name !== 'general' ? `<button class="iconbtn del" data-delch="${ch.id}" title="Remove channel" aria-label="Remove channel ${esc(ch.name)}">×</button>` : ''}</div>`;
       }
     }
@@ -163,6 +174,7 @@
     $('#mebar').innerHTML = `${S.picker ? `<div role="dialog" aria-label="Set your status" style="position:absolute;left:8px;right:8px;bottom:100%;margin-bottom:6px;z-index:30;background:var(--panel);border:1px solid var(--cyan);padding:8px;box-shadow:0 12px 30px rgba(0,0,0,.6)" class="stack">
         ${[['online', ''], ['idle', 'Shows you are away'], ['dnd', 'Mutes chat notifications'], ['invisible', 'You will appear offline']].map(([p, d]) => `<button type="button" data-pres="${p}" class="row" style="gap:10px;cursor:pointer;min-height:40px;padding:6px 8px;text-align:left;flex-wrap:nowrap;background:${pres === p ? '#08181C' : 'none'};border:1px solid ${pres === p ? '#164E57' : 'transparent'}"><span class="p-${p}" style="width:10px;height:10px;border-radius:50%;flex:none"></span><span class="stack" style="gap:0"><span style="font:600 13px Inter,sans-serif;color:#fff">${VC.presenceName[p]}</span>${d ? `<span style="font-size:11px;color:var(--muted)">${d}</span>` : ''}</span></button>`).join('')}
         <label class="lbl" style="margin-top:6px">Custom status<input class="in" id="cstatus" maxlength="60" value="${esc(me.custom_status || '')}" placeholder="What are you up to?" style="min-height:36px;font-size:13px;text-transform:none;letter-spacing:0"></label>
+        ${'Notification' in window && Notification.permission !== 'granted' ? `<button class="btn bg sm" type="button" id="notifon" style="margin-top:4px">${Notification.permission === 'denied' ? 'Notifications blocked in browser' : 'Turn on desktop notifications'}</button>` : ''}
         <div class="row" style="gap:6px"><button class="btn bg sm" type="button" id="cclear" style="flex:1">Clear</button><button class="btn bp sm" type="button" id="cdone" style="flex:1">Done</button></div></div>` : ''}
       <button type="button" id="mebtn" aria-label="Set your status" class="row" style="width:100%;gap:10px;background:none;border:0;cursor:pointer;padding:10px 12px;text-align:left;flex-wrap:nowrap">${VC.avatar({ ...me, presence: pres }, 34, { dot: true })}<span class="stack" style="gap:0;min-width:0;flex:1"><span style="font:600 14px Oxanium,sans-serif;color:#fff">${esc(me.name)}</span><span style="font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(line)}</span></span><span class="mono c-muted" style="font-size:11px">▴</span></button>`;
     $('#mebtn').onclick = () => { S.picker = !S.picker; drawMe(); };
@@ -170,6 +182,7 @@
     if (S.picker) {
       const save = async (v) => { await VC.api('/api/me', { method: 'PATCH', body: { custom_status: v } }); const mm = memberById(S.me.id); if (mm) mm.custom_status = v; S.picker = false; drawMe(); drawMembers(); };
       $('#cdone').onclick = () => save($('#cstatus').value);
+      if ($('#notifon')) $('#notifon').onclick = async () => { if (Notification.permission === 'denied') return VC.toast('Allow notifications for this site in your browser settings.', 'err'); const p = await Notification.requestPermission(); VC.toast(p === 'granted' ? 'Desktop notifications are on.' : 'Notifications not allowed.', p === 'granted' ? 'ok' : 'err'); drawMe(); };
       $('#cclear').onclick = () => save('');
       $('#cstatus').onkeydown = (e) => { if (e.key === 'Enter') save(e.target.value); };
     }
@@ -213,7 +226,7 @@
   function msgHtml(m, prev) {
     const u = m.user || { name: 'Deleted user', role: 'user' };
     const grouped = prev && prev.user && m.user && prev.user.id === m.user.id && m.created_at - prev.created_at < 5 * 60000 && !m.reply;
-    const mention = m.text && m.text.toLowerCase().includes('@' + S.me.name.toLowerCase());
+    const mention = m.user && m.user.id !== S.me.id && mentionsMe(m.text);
     const canDelOwn = m.user && m.user.id === S.me.id && !m.deleted;
     return `<div class="msg ${mention ? 'mention' : ''} ${m.pending ? 'pending' : ''} ${m.fresh ? 'new' : ''}" data-mid="${m.id}" style="${grouped ? 'padding-top:1px' : 'margin-top:10px'}">
       ${grouped ? '<span style="width:40px;flex:none"></span>' : `<button type="button" class="linkbtn" data-prof="${u.id || ''}" data-fm="${m.id}" aria-label="Open profile of ${esc(u.name)}">${VC.avatar(u, 40)}</button>`}
@@ -290,7 +303,7 @@
     const list = S.msgs[S.room] || [];
     const last = list.length ? list[list.length - 1].id : 0;
     const info = roomInfo(S.room);
-    if (info) { (info.ch ? allChannels() : []).forEach(() => {}); setUnread(S.room, 0); }
+    if (info) { delete S.at[S.room]; setUnread(S.room, 0); }
     if (last) VC.api('/api/read', { body: { room: S.room, last_id: last } }).catch(() => {});
   }
   function setUnread(room, n) {
@@ -341,6 +354,44 @@
     if (pi >= 0) list.splice(pi, 1, m); else list.push(m);
     clearTyping(m.user && m.user.id);
     if (m.room === S.room) { drawMsgs(); markRead(); }
+  }
+
+  // ── @mention autocomplete ──
+  let pop = null, popSel = 0, popItems = [];
+  const handleOf = (m) => (/\s/.test(m.name) ? m.username : m.name);
+  function closePop() { if (pop) { pop.remove(); pop = null; } }
+  function mentionPop() {
+    const inp = $('#msg'); const upto = inp.value.slice(0, inp.selectionStart);
+    const mm = upto.match(/(^|\s)@([\w.\-]{0,32})$/);
+    if (!mm) return closePop();
+    const q = mm[2].toLowerCase();
+    const info = roomInfo(S.room);
+    const staffRoom = info && info.ch && info.ch.staff_only;
+    popItems = [];
+    if (canSee('mod') && info && info.ch && 'everyone'.startsWith(q)) popItems.push({ special: 'everyone' });
+    S.boot.members.filter(m => m.id !== S.me.id && (!staffRoom || m.role !== 'user') && (m.name.toLowerCase().includes(q) || (m.username || '').toLowerCase().includes(q)))
+      .sort((a, b) => (b.presence !== 'offline') - (a.presence !== 'offline')).slice(0, 7).forEach(m => popItems.push(m));
+    if (!popItems.length) return closePop();
+    popSel = Math.min(popSel, popItems.length - 1);
+    if (!pop) { pop = document.createElement('div'); pop.className = 'mention-pop'; pop.setAttribute('role', 'listbox'); $('#composer').appendChild(pop); }
+    pop.innerHTML = popItems.map((m, i) => m.special
+      ? `<button type="button" role="option" class="${i === popSel ? 'on' : ''}" data-i="${i}"><span class="mtag me">@everyone</span><span class="small c-muted">Notify everyone in this channel</span></button>`
+      : `<button type="button" role="option" class="${i === popSel ? 'on' : ''}" data-i="${i}">${VC.avatar(m, 24, { dot: true })}<span>${esc(m.name)}</span><span class="small c-muted">@${esc(handleOf(m))}</span></button>`).join('');
+    $$('[data-i]', pop).forEach(b => b.onmousedown = (e) => { e.preventDefault(); pickMention(+b.dataset.i); });
+  }
+  function pickMention(i) {
+    const it = popItems[i]; if (!it) return;
+    const inp = $('#msg'); const pos = inp.selectionStart; const upto = inp.value.slice(0, pos);
+    const handle = it.special ? 'everyone' : handleOf(it);
+    const start = upto.lastIndexOf('@');
+    inp.value = inp.value.slice(0, start) + '@' + handle + ' ' + inp.value.slice(pos);
+    const np = start + handle.length + 2; inp.setSelectionRange(np, np); inp.focus(); closePop();
+  }
+  function mentionKeys(e) {
+    if (!pop) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); popSel = (popSel + (e.key === 'ArrowDown' ? 1 : -1) + popItems.length) % popItems.length; mentionPop(); }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickMention(popSel); }
+    else if (e.key === 'Escape') closePop();
   }
 
   // ── typing + live status ──
@@ -444,6 +495,7 @@
     VC.on('del', refetch);
     VC.on('react', refetch);
     VC.on('cleared', (d) => { S.msgs[d.room] = []; S.full[d.room] = true; setUnread(d.room, 0); if (d.room === S.room) drawMsgs(); });
+    VC.on('mention', (d) => { if (d.room !== S.room) { S.at[d.room] = true; drawChannels(); } });
     VC.on('typing', (d) => { typers[d.uid] = { room: d.room, name: d.name, until: Date.now() + 5000 }; drawTyping(); });
     VC.on('close', () => { liveOn = false; drawLive(); });
     VC.on('presence', (d) => { const m = memberById(d.uid); if (m) { m.presence = d.presence; drawMembers(); } else reload(); });

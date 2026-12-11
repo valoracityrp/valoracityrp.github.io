@@ -478,6 +478,20 @@ async function route(req, env, url, ctx) {
     await env.DB.prepare('INSERT INTO read_state (user_id, room, last_id) VALUES (?, ?, ?) ON CONFLICT(user_id, room) DO UPDATE SET last_id = excluded.last_id').bind(u.id, room, row.id).run();
     const aud = info.kind === 'd' ? { users: [u.id, info.other] } : (info.ch.staff_only ? { minRank: RANK.mod } : {});
     await hubPost(env, '/broadcast', { ...aud, payload: { t: 'msg', room, id: row.id } });
+    if (info.kind === 'c' && text.includes('@')) {
+      const tokens = [...new Set((text.match(/@([\w.\-]{2,32})/g) || []).map(t => t.slice(1).toLowerCase()))];
+      const payload = { t: 'mention', room, id: row.id, from: u.display_name, channel: info.ch.name, text: text.slice(0, 140) };
+      if (tokens.includes('everyone') && staff) {
+        await hubPost(env, '/broadcast', { ...(info.ch.staff_only ? { minRank: RANK.mod } : {}), except: u.id, payload: { ...payload, everyone: true } });
+      }
+      const names = tokens.filter(t => t !== 'everyone' && t !== 'here').slice(0, 20);
+      if (names.length) {
+        const ph = names.map(() => '?').join(',');
+        const rows = (await env.DB.prepare(`SELECT id, role FROM users WHERE banned = 0 AND (lower(display_name) IN (${ph}) OR lower(username) IN (${ph}))`).bind(...names, ...names).all()).results;
+        const targets = rows.filter(x => x.id !== u.id && (!info.ch.staff_only || RANK[x.role] >= RANK.mod)).map(x => x.id);
+        if (targets.length && !(tokens.includes('everyone') && staff)) await hubPost(env, '/broadcast', { users: targets, payload });
+      }
+    }
     const [msg] = await hydrateMessages(env, [{ id: row.id, room, user_id: u.id, text, image_key: image, reply_to: reply, deleted: 0, created_at: now() }], base, u, { [u.id]: u.presence });
     return json(msg);
   }
