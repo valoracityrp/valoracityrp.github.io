@@ -188,6 +188,7 @@
       <button class="btn bg sm menu-btn" type="button" aria-expanded="false" aria-controls="vc-nav">Menu</button>
       <nav id="vc-nav" class="nav" aria-label="Main">${LINKS.map(([k, t]) => `<a class="nl${k === active ? ' on' : ''}" href="${k}.html">${t}</a>`).join('')}</nav>
       <div class="nav-right">
+        ${site.donate ? '<button class="btn bm sm" type="button" data-donate>Donate</button>' : ''}
         ${discord ? `<a class="btn bg sm" href="${VC.esc(discord)}" target="_blank" rel="noopener" aria-label="Join our Discord" title="Discord — roles &amp; tickets">${ICON_DISCORD}</a>` : ''}
         ${me && me.perms.mod ? `<a class="nl${active === 'admin' ? ' on' : ''}" href="admin.html" style="color:var(--amber)">Admin</a>` : ''}
         ${me ? `<a href="profile.html" aria-label="Your profile" class="row" style="gap:10px;text-decoration:none;color:var(--text);font:600 13px Oxanium,sans-serif">${VC.avatar(me, 36)}<span class="who-name">${VC.esc(me.name)}</span></a>`
@@ -202,11 +203,25 @@
     const footer = document.createElement('footer');
     footer.className = 'site-footer';
     footer.innerHTML = `<div class="wrap"><div class="row" style="gap:12px"><img src="assets/img/emblem-128.png" alt="" width="36" height="36">© ${new Date().getFullYear()} VALORA CITY ROLEPLAY · NOT AFFILIATED WITH ROCKSTAR GAMES OR CFX.RE</div>
-      <div class="row" style="gap:18px"><button class="btn bg sm" type="button" id="vc-install" hidden>Install app</button>${discord ? `<a href="${VC.esc(discord)}" target="_blank" rel="noopener">DISCORD</a>` : ''}<a href="rules.html">RULES</a><a href="community.html">COMMUNITY</a></div></div>`;
+      <div class="row" style="gap:18px"><button class="btn bg sm" type="button" id="vc-install" hidden>Install app</button>${site.donate ? '<button class="linkbtn mono" type="button" data-donate style="color:var(--mag)">DONATE</button>' : ''}${discord ? `<a href="${VC.esc(discord)}" target="_blank" rel="noopener">DISCORD</a>` : ''}<a href="rules.html">RULES</a><a href="community.html">COMMUNITY</a></div></div>`;
     document.body.appendChild(footer);
     setupInstall();
+    VC.$$('[data-donate]').forEach((b) => (b.onclick = () => VC.donate(site.donate)));
     if (me) VC.connect();
     return { me, site };
+  };
+  VC.donate = (d) => {
+    if (!d) return;
+    VC.modal(`<div class="pad stack" style="gap:16px;text-align:center;align-items:center">
+      <p class="k c-mag">// Support the city</p>
+      <h2 class="h up" style="font-size:24px">Donate to Valora City</h2>
+      <p class="p" style="font-size:15px;max-width:420px">${VC.esc(d.message || 'Donations help keep the server online — hosting, scripts and upkeep. Thank you for supporting the city!')}</p>
+      <div style="background:#fff;padding:12px;border:1px solid var(--line2)"><img src="${VC.esc(d.qr)}" alt="Donation QR code" style="display:block;width:260px;max-width:70vw;height:auto"></div>
+      ${d.name ? `<div class="stack" style="gap:2px"><span class="k c-muted" style="font-size:10px">Account name</span><span class="h" style="font-size:17px">${VC.esc(d.name)}</span></div>` : ''}
+      <p class="small c-muted" style="margin:0">Scan with GCash, Maya, MariBank, GoTyme or any bank app that supports QR Ph.</p>
+      <p class="small" style="margin:0;border:1px dashed #78530F;padding:8px 12px;color:var(--amber)">Donations are voluntary and only help pay for hosting. You don't get in-game items, money or perks for donating.</p>
+      <div class="row" style="justify-content:center"><a class="btn bg sm" href="${VC.esc(d.qr)}" download="valora-donate-qr" target="_blank" rel="noopener">Save QR</a><button class="btn bp sm" type="button" data-close>Close</button></div>
+    </div>`, { label: 'Donate', width: 480 });
   };
   VC.signinButtons = () => VC.$$('[data-signin]').forEach((b) => (b.onclick = VC.signIn));
 

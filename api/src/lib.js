@@ -102,4 +102,4 @@ export function monthKey(d = new Date()) {
 export const REACTIONS = ['♥', '▲', 'GG', 'LOL'];
 export const PRESENCES = ['online', 'idle', 'dnd', 'invisible'];
 export const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
-export const UPLOAD_PURPOSES = ['avatar', 'banner', 'chat', 'gallery', 'staff'];
+export const UPLOAD_PURPOSES = ['avatar', 'banner', 'chat', 'gallery', 'staff', 'donate'];

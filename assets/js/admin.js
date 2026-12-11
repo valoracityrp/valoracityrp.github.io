@@ -38,7 +38,7 @@
     ['gallery', 'Gallery', me.perms.gallery],
     ['rules', 'City rules', me.perms.admin], ['features', 'Features', me.perms.admin], ['staff', 'Staff page', me.perms.admin], ['updates', 'Updates', me.perms.admin],
     ['channels', 'Channels', me.perms.admin], ['applications', 'Applications', me.perms.admin], ['businesses', 'Businesses', me.perms.admin],
-    ['automod', 'Auto-mod', me.perms.admin], ['announcement', 'Announcement', me.perms.admin], ['site', 'Site & server', me.perms.admin],
+    ['automod', 'Auto-mod', me.perms.admin], ['announcement', 'Announcement', me.perms.admin], ['donations', 'Donations', me.perms.admin], ['site', 'Site & server', me.perms.admin],
     ['permissions', 'Permissions', me.perms.owner]
   ].filter(t => t[2]);
 
@@ -274,6 +274,27 @@
     f.onsubmit = (e) => { e.preventDefault(); sync(); if (!a.text.trim()) return VC.toast('Write a message first.', 'err'); put({ ...a, on: true, republish: true }, 'Published to every page.'); };
     if ($('#hide')) $('#hide').onclick = () => put({ ...a, on: false }, 'Hidden from the site.');
     $('#adel').onclick = async () => { if (await VC.confirm('Delete the announcement? It disappears from every page right away.', 'Delete')) put({ on: false, text: '', kind: 'info', anim: 'slide', link_label: '', link: '', closable: true, until: 0 }, 'Announcement deleted.'); };
+  };
+
+  PANES.donations = async () => {
+    const d = Object.assign({ on: false, qr_key: '', name: '', message: '' }, (await settings()).donate);
+    let qrUrl = d.qr_key ? `${VC.apiBase}/media/${d.qr_key}` : '';
+    const draw = () => {
+      P(panel('Donations', `<p class="p small">Adds a <strong class="c-mag">Donate</strong> button to the menu and footer. It opens a popup with your QR code. No amounts or goals are shown.</p>
+        <div class="row" style="align-items:flex-start;gap:20px">
+          <div class="stack" style="align-items:center;gap:10px">${qrUrl ? `<div style="background:#fff;padding:10px"><img src="${esc(qrUrl)}" alt="Donation QR" style="display:block;width:200px;height:auto"></div>` : '<div class="empty" style="width:220px">No QR yet</div>'}<button class="btn bg sm" type="button" id="qrup">${qrUrl ? 'Change QR image' : 'Upload QR image'}</button></div>
+          <form id="dfm" class="stack" style="flex:1 1 300px">
+            <label class="lbl">Account name shown (optional)<input class="in" name="name" maxlength="60" value="${esc(d.name)}" placeholder="e.g. Valora City RP"></label>
+            <label class="lbl">Message<textarea class="in" name="message" rows="3" maxlength="300" placeholder="Donations help keep the server online…">${esc(d.message)}</textarea></label>
+            <label class="check"><input type="checkbox" name="on" ${d.on ? 'checked' : ''}>Show the Donate button on the website</label>
+            <div class="row"><button class="btn bp" type="submit">Save</button>${qrUrl ? '<button class="btn bg" type="button" id="dprev">Preview popup</button>' : ''}</div>
+          </form></div>
+        <p class="p small">Tip: in GCash, Maya, MariBank or GoTyme, open <em>Receive</em> / <em>QR Ph</em>, save your QR and upload it here. Keep donations perk-free — selling in-game items must go through Tebex.</p>`));
+      $('#qrup').onclick = async () => { const f = await VC.pickImage(); if (!f) return; try { const up = await VC.uploadImage(f, 'donate', 900); d.qr_key = up.key; qrUrl = up.url; draw(); ok('QR uploaded — press Save.'); } catch (e) { VC.toast(e.message, 'err'); } };
+      if ($('#dprev')) $('#dprev').onclick = () => { const f = $('#dfm'); VC.donate({ qr: qrUrl, name: f.name.value, message: f.message.value }); };
+      $('#dfm').onsubmit = async (e) => { e.preventDefault(); const f = e.target; if (f.on.checked && !d.qr_key) return VC.toast('Upload your QR image first.', 'err'); Object.assign(d, { name: f.name.value, message: f.message.value, on: f.on.checked }); await api('/api/admin/settings/donate', { method: 'PUT', body: d }); ok(d.on ? 'Donate button is live.' : 'Saved (button hidden).'); VC.site(true); };
+    };
+    draw();
   };
 
   PANES.site = async () => {

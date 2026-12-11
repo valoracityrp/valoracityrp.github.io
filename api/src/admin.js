@@ -84,10 +84,11 @@ export async function adminRoutes({ req, env, url, p, m, base, need, hubPost, mo
       announcement: await getSetting(env, 'announcement', { on: false }),
       automod: await getSetting(env, 'automod', {}),
       links: await getSetting(env, 'links', { discord: '' }),
+      donate: await getSetting(env, 'donate', { on: false, qr_key: '', name: '', message: '' }),
       status: await serverStatus(env)
     });
   }
-  if ((r = p.match(/^\/api\/admin\/settings\/(server|announcement|automod|links)$/)) && m === 'PUT') {
+  if ((r = p.match(/^\/api\/admin\/settings\/(server|announcement|automod|links|donate)$/)) && m === 'PUT') {
     const u = await need(req, env, 'admin');
     const b = await body(req);
     let v;
@@ -100,6 +101,9 @@ export async function adminRoutes({ req, env, url, p, m, base, need, hubPost, mo
         anim: ['slide', 'pop', 'ticker'].includes(b.anim) ? b.anim : 'slide', link_label: str(b.link_label, 30), link: str(b.link, 300),
         closable: !!b.closable, until: int(b.until, 0, 0), version: (old.version || 0) + (b.republish ? 1 : 0)
       };
+    } else if (r[1] === 'donate') {
+      if (b.qr_key && !String(b.qr_key).startsWith('donate/')) fail(400, 'Bad image.');
+      v = { on: !!b.on && !!b.qr_key, qr_key: b.qr_key || '', name: str(b.name, 60), message: str(b.message, 300) };
     } else if (r[1] === 'links') {
       const d = str(b.discord, 200);
       if (d && !/^https:\/\/(discord\.gg|discord\.com\/invite)\//i.test(d)) fail(400, 'Use a Discord invite link like https://discord.gg/yourcode');
@@ -108,7 +112,7 @@ export async function adminRoutes({ req, env, url, p, m, base, need, hubPost, mo
       v = { links: !!b.links, spam: !!b.spam, caps: !!b.caps, invites: !!b.invites, words: (Array.isArray(b.words) ? b.words : []).map(w => str(w, 40).toLowerCase()).filter(Boolean).slice(0, 200) };
     }
     await setSetting(env, r[1], v);
-    if (r[1] === 'announcement') await hubPost(env, '/broadcast', { payload: { t: 'announcement' } });
+    if (r[1] === 'announcement' || r[1] === 'donate') await hubPost(env, '/broadcast', { payload: { t: 'announcement' } });
     await modLog(env, u, `Updated ${r[1]} settings`, '', '');
     return json(v);
   }

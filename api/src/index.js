@@ -269,7 +269,9 @@ async function route(req, env, url, ctx) {
     const ann = await getSetting(env, 'announcement', { on: false });
     const showAnn = ann.on && ann.text && (!ann.until || ann.until > now());
     const links = await getSetting(env, 'links', { discord: '' });
-    return json({ server: await serverStatus(env), announcement: showAnn ? ann : null, links });
+    const d = await getSetting(env, 'donate', { on: false });
+    const donate = d.on && d.qr_key ? { qr: `${base}/media/${d.qr_key}`, name: d.name || '', message: d.message || '' } : null;
+    return json({ server: await serverStatus(env), announcement: showAnn ? ann : null, links, donate });
   }
   if (p === '/api/features' && m === 'GET') {
     return json((await env.DB.prepare('SELECT * FROM features ORDER BY sort, id').all()).results);
@@ -359,7 +361,7 @@ async function route(req, env, url, ctx) {
     const u = await need(req, env);
     const purpose = req.headers.get('X-Purpose') || 'chat';
     if (!UPLOAD_PURPOSES.includes(purpose)) fail(400, 'Bad upload type.');
-    if (purpose === 'staff' && RANK[u.role] < RANK.admin) fail(403, 'Admins only.');
+    if ((purpose === 'staff' || purpose === 'donate') && RANK[u.role] < RANK.admin) fail(403, 'Admins only.');
     if (u.muted_until > now() && purpose === 'chat') fail(403, 'You are muted.');
     const type = (req.headers.get('Content-Type') || '').split(';')[0];
     const ext = IMAGE_TYPES[type];
