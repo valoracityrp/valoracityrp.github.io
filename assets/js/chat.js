@@ -194,12 +194,14 @@
     const ch = info.ch;
     $('#roomhead').innerHTML = `<button class="btn bg sm chat-mobile" type="button" id="showside">☰</button><span class="h" style="font-size:19px;white-space:nowrap">${esc(info.label)}</span><span class="p small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0">${esc(info.topic)}</span>
       ${ch && ch.slowmode ? `<span class="chip c-amber">Slowmode ${ch.slowmode}s</span>` : ''}${ch && ch.read_only ? '<span class="chip c-amber">Read-only</span>' : ''}
+      ${ch && canSee('admin') ? '<button class="btn bd sm" type="button" id="clearch" title="Delete every message in this channel">Clear</button>' : ''}
       ${info.dm ? `<button class="btn bg sm" type="button" id="dmblock">${S.boot.blocks.includes(info.dm.user.id) ? 'Unblock' : 'Block'}</button>` : ''}
       <span class="live" id="live"></span>
       <button class="btn bg sm chat-mobile" type="button" id="showmem">Members</button>`;
     drawLive();
     $('#showside').onclick = () => $('#side').classList.toggle('show');
     $('#showmem').onclick = () => $('#mem').classList.toggle('show');
+    if ($('#clearch')) $('#clearch').onclick = async () => { if (!(await VC.confirm(`Delete EVERY message in #${ch.name}? This clears it for everyone and cannot be undone.`, 'Clear channel'))) return; try { const r = await VC.api(`/api/admin/channels/${ch.id}/clear`, { method: 'POST' }); VC.toast(`#${ch.name} cleared (${r.cleared} messages).`, 'ok'); } catch (e) { VC.toast(e.message, 'err'); } };
     if ($('#dmblock')) $('#dmblock').onclick = async () => { const r = await VC.api(`/api/users/${info.dm.user.id}/block`, { method: 'POST' }); S.boot.blocks = r.blocked ? [...S.boot.blocks, info.dm.user.id] : S.boot.blocks.filter(x => x !== info.dm.user.id); VC.toast(r.blocked ? `${info.dm.user.name} is blocked.` : `${info.dm.user.name} is unblocked.`); drawHead(); };
     const ro = ch && ch.read_only && !canSee('mod');
     const muted = S.me.muted_until && S.me.muted_until > Date.now();
@@ -441,6 +443,7 @@
     };
     VC.on('del', refetch);
     VC.on('react', refetch);
+    VC.on('cleared', (d) => { S.msgs[d.room] = []; S.full[d.room] = true; setUnread(d.room, 0); if (d.room === S.room) drawMsgs(); });
     VC.on('typing', (d) => { typers[d.uid] = { room: d.room, name: d.name, until: Date.now() + 5000 }; drawTyping(); });
     VC.on('close', () => { liveOn = false; drawLive(); });
     VC.on('presence', (d) => { const m = memberById(d.uid); if (m) { m.presence = d.presence; drawMembers(); } else reload(); });

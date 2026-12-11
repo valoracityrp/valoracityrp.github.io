@@ -76,6 +76,19 @@ export async function adminRoutes({ req, env, url, p, m, base, need, hubPost, mo
     }
   }
 
+  // ── clear every message in a channel (admins) ──
+  if ((r = p.match(/^\/api\/admin\/channels\/(\d+)\/clear$/)) && m === 'POST') {
+    const u = await need(req, env, 'admin');
+    const ch = await env.DB.prepare('SELECT * FROM channels WHERE id = ?').bind(+r[1]).first();
+    if (!ch) fail(404, 'Channel not found.');
+    const room = `c:${ch.id}`;
+    const res = await env.DB.prepare('UPDATE messages SET deleted = 1 WHERE room = ? AND deleted = 0').bind(room).run();
+    await env.DB.prepare('DELETE FROM reactions WHERE message_id IN (SELECT id FROM messages WHERE room = ?)').bind(room).run();
+    await hubPost(env, '/broadcast', { payload: { t: 'cleared', room } });
+    await modLog(env, u, 'Cleared channel', '#' + ch.name, `${res.meta.changes || 0} messages`);
+    return json({ ok: true, cleared: res.meta.changes || 0 });
+  }
+
   // ── settings (admins) ──
   if (p === '/api/admin/settings' && m === 'GET') {
     await need(req, env, 'admin');
