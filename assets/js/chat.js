@@ -33,6 +33,19 @@
   .member .st{font:400 11px Inter,sans-serif;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .grp{width:100%;display:flex;justify-content:space-between;background:none;border:0;cursor:pointer;min-height:32px;padding:4px 6px;font:600 11px 'JetBrains Mono',monospace;letter-spacing:.1em;color:var(--muted)}
   .chat-mobile{display:none}
+  .msg.new{animation:vcIn .25s ease-out}.msg.pending{opacity:.55}
+  .media{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .media img.shot{margin-top:0}
+  .vthumb{position:relative;display:block;width:min(360px,100%);aspect-ratio:16/9;background:#000;border:1px solid var(--line2);cursor:pointer;padding:0;overflow:hidden}
+  .vthumb video,.vthumb img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+  .vthumb .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  .vthumb .play span{width:58px;height:58px;border-radius:50%;background:rgba(5,6,10,.75);border:2px solid var(--cyan);display:flex;align-items:center;justify-content:center;color:var(--cyan);font-size:22px;padding-left:4px}
+  .vthumb:hover .play span{background:var(--cyan);color:#031014}
+  .rx{font-size:13px}
+  .typing{height:22px;padding:0 18px;font:500 12px Inter,sans-serif;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .typing i{width:5px;height:5px;border-radius:50%;background:var(--cyan);animation:vcPulse 1s infinite}.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+  .live{display:inline-flex;align-items:center;gap:6px;font:600 10px 'JetBrains Mono',monospace;letter-spacing:.12em;white-space:nowrap}
+  .live b{width:7px;height:7px;border-radius:50%}
   @media (max-width:980px){.chat .mem{display:none}.chat .mem.show{display:flex;position:fixed;right:0;top:0;bottom:0;z-index:60;width:290px;background:var(--panel)}.chat-mobile{display:flex}}
   @media (max-width:720px){.chat .side{display:none}.chat .side.show{display:flex;position:fixed;left:0;top:0;bottom:0;z-index:60;width:280px;background:var(--panel)}.chat{height:calc(100vh - 120px)}}
   `;
@@ -48,6 +61,26 @@
   };
   const memberById = (id) => S.boot.members.find(m => m.id === id);
 
+  const MEDIA_RE = /https?:\/\/[^\s]*?(?:\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)(?:\?[^\s]*)?|(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/)|youtu\.be\/)[\w-]{6,}[^\s]*)(?=\s|$)/gi;
+  function splitMedia(text) {
+    const media = [];
+    const rest = (text || '').replace(MEDIA_RE, (url) => {
+      const yt = url.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{6,})/);
+      if (/youtu/.test(url) && yt) media.push({ kind: 'youtube', id: yt[1], url });
+      else if (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(url)) media.push({ kind: 'video', url });
+      else media.push({ kind: 'image', url });
+      return '';
+    }).replace(/[ \t]+\n/g, '\n').trim();
+    return { rest, media };
+  }
+  function mediaHtml(list, who) {
+    if (!list.length) return '';
+    return `<div class="media">${list.map(m => m.kind === 'image'
+      ? `<img class="shot" src="${esc(m.url)}" alt="Image from ${esc(who)}" loading="lazy" data-full="${esc(m.url)}" onerror="this.replaceWith(Object.assign(document.createElement('a'),{href:this.src,target:'_blank',rel:'noopener',textContent:this.src}))">`
+      : m.kind === 'video'
+      ? `<button type="button" class="vthumb" data-video="${esc(m.url)}" aria-label="Play video from ${esc(who)}"><video src="${esc(m.url)}#t=0.5" preload="metadata" muted playsinline></video><span class="play"><span>▶</span></span></button>`
+      : `<button type="button" class="vthumb" data-yt="${esc(m.id)}" aria-label="Play YouTube video from ${esc(who)}"><img src="https://i.ytimg.com/vi/${esc(m.id)}/hqdefault.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="play"><span>▶</span></span></button>`).join('')}</div>`;
+  }
   function linkify(s) {
     return esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener nofollow ugc">$1</a>')
       .replace(new RegExp('@' + S.me.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<strong class="c-amber">${m}</strong>`);
@@ -64,6 +97,7 @@
       <section class="hud col mid" aria-label="Messages">
         <header class="row" style="padding:12px 18px;border-bottom:1px solid var(--line);gap:12px;flex-wrap:nowrap" id="roomhead"></header>
         <div class="scroll" style="padding:14px 18px" id="msgs" aria-live="polite"></div>
+        <div class="typing" id="typing" aria-live="polite"></div>
         <div id="replybar"></div>
         <div id="notice"></div>
         <form class="row" id="composer" style="padding:12px 18px;border-top:1px solid var(--line);gap:8px;flex-wrap:nowrap">
@@ -82,6 +116,7 @@
       </aside>
     </div>`;
     $('#composer').onsubmit = send;
+    $('#msg').addEventListener('input', () => { if ($('#msg').value.trim()) sendTyping(); });
     $('#attach').onclick = attach;
     $('#msearch').oninput = (e) => { S.q = e.target.value.toLowerCase(); drawMembers(); };
     if ($('#addcat')) $('#addcat').onclick = addCategory;
@@ -160,7 +195,9 @@
     $('#roomhead').innerHTML = `<button class="btn bg sm chat-mobile" type="button" id="showside">☰</button><span class="h" style="font-size:19px;white-space:nowrap">${esc(info.label)}</span><span class="p small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0">${esc(info.topic)}</span>
       ${ch && ch.slowmode ? `<span class="chip c-amber">Slowmode ${ch.slowmode}s</span>` : ''}${ch && ch.read_only ? '<span class="chip c-amber">Read-only</span>' : ''}
       ${info.dm ? `<button class="btn bg sm" type="button" id="dmblock">${S.boot.blocks.includes(info.dm.user.id) ? 'Unblock' : 'Block'}</button>` : ''}
+      <span class="live" id="live"></span>
       <button class="btn bg sm chat-mobile" type="button" id="showmem">Members</button>`;
+    drawLive();
     $('#showside').onclick = () => $('#side').classList.toggle('show');
     $('#showmem').onclick = () => $('#mem').classList.toggle('show');
     if ($('#dmblock')) $('#dmblock').onclick = async () => { const r = await VC.api(`/api/users/${info.dm.user.id}/block`, { method: 'POST' }); S.boot.blocks = r.blocked ? [...S.boot.blocks, info.dm.user.id] : S.boot.blocks.filter(x => x !== info.dm.user.id); VC.toast(r.blocked ? `${info.dm.user.name} is blocked.` : `${info.dm.user.name} is unblocked.`); drawHead(); };
@@ -176,20 +213,20 @@
     const grouped = prev && prev.user && m.user && prev.user.id === m.user.id && m.created_at - prev.created_at < 5 * 60000 && !m.reply;
     const mention = m.text && m.text.toLowerCase().includes('@' + S.me.name.toLowerCase());
     const canDelOwn = m.user && m.user.id === S.me.id && !m.deleted;
-    return `<div class="msg ${mention ? 'mention' : ''}" data-mid="${m.id}" style="${grouped ? 'padding-top:1px' : 'margin-top:10px'}">
+    return `<div class="msg ${mention ? 'mention' : ''} ${m.pending ? 'pending' : ''} ${m.fresh ? 'new' : ''}" data-mid="${m.id}" style="${grouped ? 'padding-top:1px' : 'margin-top:10px'}">
       ${grouped ? '<span style="width:40px;flex:none"></span>' : `<button type="button" class="linkbtn" data-prof="${u.id || ''}" data-fm="${m.id}" aria-label="Open profile of ${esc(u.name)}">${VC.avatar(u, 40)}</button>`}
       <div class="stack" style="gap:3px;min-width:0;flex:1">
         ${m.reply ? `<div class="small c-muted" style="border-left:2px solid var(--line2);padding-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">↳ <strong style="color:var(--text)">${esc(m.reply.user)}</strong> ${esc(m.reply.text)}</div>` : ''}
         ${grouped ? '' : `<div class="row" style="gap:10px"><button type="button" class="name r-${u.role}" data-prof="${u.id || ''}" data-fm="${m.id}">${esc(u.name)}</button>${VC.roleChip(u.role)}<span class="mono c-muted" style="font-size:11px">${VC.time(m.created_at)}</span></div>`}
-        ${m.deleted ? '<p class="body del">Message deleted</p>' : `${m.text ? `<p class="body">${linkify(m.text)}</p>` : ''}${m.image ? `<img class="shot" src="${esc(m.image)}" alt="Image from ${esc(u.name)}" loading="lazy" data-full="${esc(m.image)}">` : ''}`}
+        ${(() => { const sm = splitMedia(m.text); const list = sm.media.slice(); if (m.image) list.unshift({ kind: 'image', url: m.image }); return `${sm.rest ? `<p class="body">${linkify(sm.rest)}</p>` : ''}${mediaHtml(list, u.name)}`; })()}
         ${m.reactions && m.reactions.length ? `<div class="row" style="gap:4px">${m.reactions.map(r => `<button type="button" class="rx ${r.me ? 'me' : ''}" data-react="${esc(r.emoji)}" data-rid="${m.id}" aria-label="${esc(r.emoji)} reaction, ${r.n}">${esc(r.emoji)} ${r.n}</button>`).join('')}</div>` : ''}
       </div>
-      ${m.deleted ? '' : `<span class="ma"><button type="button" class="btn bg xs" data-reply="${m.id}">Reply</button><button type="button" class="btn bg xs" data-rpick="${m.id}">React</button>${canDelOwn ? `<button type="button" class="btn bd xs" data-delown="${m.id}">Delete</button>` : ''}</span>`}
+      ${m.pending ? '' : `<span class="ma"><button type="button" class="btn bg xs" data-reply="${m.id}">Reply</button><button type="button" class="btn bg xs" data-rpick="${m.id}">React</button>${canDelOwn ? `<button type="button" class="btn bd xs" data-delown="${m.id}">Delete</button>` : ''}</span>`}
     </div>`;
   }
   function drawMsgs(keepScroll) {
     const box = $('#msgs');
-    const list = S.msgs[S.room] || [];
+    const list = (S.msgs[S.room] = (S.msgs[S.room] || []).filter(m => !m.deleted));
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     const prevH = box.scrollHeight;
     box.innerHTML = (S.full[S.room] ? `<p class="p small" style="text-align:center;padding:10px">This is the start of ${esc((roomInfo(S.room) || {}).label || 'the conversation')}.</p>` : (list.length ? '<div style="text-align:center"><button class="btn bg sm" type="button" id="older">Load older messages</button></div>' : '')) +
@@ -199,10 +236,14 @@
     const older = $('#older'); if (older) older.onclick = loadOlder;
     $$('[data-prof]', box).forEach(b => (b.onclick = () => b.dataset.prof && openProfile(+b.dataset.prof, +b.dataset.fm)));
     $$('[data-full]', box).forEach(i => (i.onclick = () => VC.lightbox(i.dataset.full, i.alt)));
+    $$('[data-video]', box).forEach(b => (b.onclick = () => VC.lightbox(b.dataset.video, 'Video', 'video')));
+    $$('[data-yt]', box).forEach(b => (b.onclick = () => VC.lightbox(b.dataset.yt, 'YouTube video', 'youtube')));
+    $$('img.shot', box).forEach(i => { if (!i.complete) i.addEventListener('load', () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight; }, { once: true }); });
+    list.forEach(m => { delete m.fresh; });
     $$('[data-reply]', box).forEach(b => (b.onclick = () => { S.reply = list.find(m => m.id === +b.dataset.reply); drawReply(); $('#msg').focus(); }));
     $$('[data-rpick]', box).forEach(b => (b.onclick = () => reactPicker(b, +b.dataset.rpick)));
     $$('[data-react]', box).forEach(b => (b.onclick = () => react(+b.dataset.rid, b.dataset.react)));
-    $$('[data-delown]', box).forEach(b => (b.onclick = async () => { if (await VC.confirm('Delete your message?', 'Delete')) VC.api('/api/messages/' + b.dataset.delown, { method: 'DELETE' }).catch(e => VC.toast(e.message, 'err')); }));
+    $$('[data-delown]', box).forEach(b => (b.onclick = async () => { if (await VC.confirm('Delete your message?', 'Delete')) { const id = +b.dataset.delown; VC.api('/api/messages/' + id, { method: 'DELETE' }).then(() => { S.msgs[S.room] = (S.msgs[S.room] || []).filter(m => m.id !== id); drawMsgs(false); }).catch(e => VC.toast(e.message, 'err')); } }));
   }
   function reactPicker(btn, id) {
     const old = $('#rpk'); if (old) old.remove();
@@ -261,11 +302,23 @@
     const text = inp.value.trim();
     if (!text) return;
     inp.value = '';
+    const room = S.room, reply = S.reply;
+    const me = memberById(S.me.id) || S.me;
+    const temp = { id: 'tmp' + Date.now(), room, text, created_at: Date.now(), user: me, reactions: [], pending: true, fresh: true, reply: reply ? { user: reply.user.name, text: reply.text.slice(0, 120) } : null };
+    (S.msgs[room] ||= []).push(temp);
+    S.reply = null; drawReply(); drawMsgs();
     try {
-      const m = await VC.api(`/api/rooms/${S.room}/messages`, { body: { text, reply_to: S.reply ? S.reply.id : null } });
-      addMessage(m);
-      S.reply = null; drawReply();
-    } catch (x) { inp.value = text; notice(x.message); }
+      const m = await VC.api(`/api/rooms/${room}/messages`, { body: { text, reply_to: reply ? reply.id : null } });
+      const list = S.msgs[room] || [];
+      const i = list.indexOf(temp);
+      if (list.some(x => x.id === m.id)) { if (i >= 0) list.splice(i, 1); }
+      else if (i >= 0) list[i] = m; else list.push(m);
+      if (room === S.room) { drawMsgs(); markRead(); }
+    } catch (x) {
+      const list = S.msgs[room] || []; const i = list.indexOf(temp); if (i >= 0) list.splice(i, 1);
+      if (room === S.room) { drawMsgs(); inp.value = text; S.reply = reply; drawReply(); }
+      notice(x.message);
+    }
   }
   async function attach() {
     const f = await VC.pickImage(); if (!f) return;
@@ -276,12 +329,35 @@
       $('#msg').value = ''; S.reply = null; drawReply(); addMessage(m);
     } catch (x) { notice(x.message); }
   }
-  function addMessage(m) {
+  function addMessage(m, fresh) {
     const list = (S.msgs[m.room] ||= []);
     if (list.some(x => x.id === m.id)) return;
-    list.push(m);
+    if (fresh) m.fresh = true;
+    // replace my own pending copy if the live event arrives first
+    const pi = list.findIndex(x => x.pending && x.user && m.user && x.user.id === m.user.id && x.text === m.text);
+    if (pi >= 0) list.splice(pi, 1, m); else list.push(m);
+    clearTyping(m.user && m.user.id);
     if (m.room === S.room) { drawMsgs(); markRead(); }
   }
+
+  // ── typing + live status ──
+  const typers = {};
+  let lastTyping = 0;
+  function sendTyping() {
+    if (Date.now() - lastTyping < 3000 || !S.room) return;
+    lastTyping = Date.now();
+    VC.api('/api/typing', { body: { room: S.room } }).catch(() => {});
+  }
+  function drawTyping() {
+    const now = Date.now();
+    const names = Object.values(typers).filter(t => t.room === S.room && t.until > now).map(t => t.name);
+    const el = $('#typing'); if (!el) return;
+    el.innerHTML = names.length ? `<i></i><i></i><i></i><span><strong style="color:var(--text)">${esc(names.slice(0, 3).join(', '))}</strong> ${names.length > 1 ? 'are' : 'is'} typing…</span>` : '';
+  }
+  function clearTyping(uid) { if (uid && typers[uid]) { delete typers[uid]; drawTyping(); } }
+  setInterval(drawTyping, 1500);
+  let liveOn = false;
+  function drawLive() { liveOn = liveOn || !!VC.live; const el = $('#live'); if (el) el.innerHTML = liveOn ? '<b style="background:var(--green);box-shadow:0 0 8px var(--green)"></b><span class="c-green">LIVE</span>' : '<b style="background:var(--amber)"></b><span class="c-amber">RECONNECTING</span>'; }
 
   // ── profile popup ──
   async function openProfile(uid, fromMsgId) {
@@ -317,7 +393,7 @@
     const act = async (path, b, okMsg) => { try { await VC.api(path, { body: b || {} }); VC.toast(okMsg, 'ok'); m.close(); } catch (x) { VC.toast(x.message, 'err'); } };
     if ($('#pdm', el)) $('#pdm', el).onclick = () => { m.close(); openDm(u.id); };
     if (!canAct) return;
-    if ($('#pdel', el)) $('#pdel', el).onclick = async () => { try { await VC.api('/api/messages/' + msg.id, { method: 'DELETE' }); VC.toast('Message deleted.', 'ok'); m.close(); } catch (x) { VC.toast(x.message, 'err'); } };
+    if ($('#pdel', el)) $('#pdel', el).onclick = async () => { try { await VC.api('/api/messages/' + msg.id, { method: 'DELETE' }); S.msgs[S.room] = (S.msgs[S.room] || []).filter(x => x.id !== msg.id); drawMsgs(false); VC.toast('Message deleted.', 'ok'); m.close(); } catch (x) { VC.toast(x.message, 'err'); } };
     if ($('#pmute', el)) $('#pmute', el).onclick = () => { $('#mutebox', el).hidden = !$('#mutebox', el).hidden; };
     if ($('#punmute', el)) $('#punmute', el).onclick = () => act(`/api/mod/users/${u.id}/unmute`, null, `${u.name} was unmuted.`);
     $$('[data-preset]', el).forEach(b => (b.onclick = () => { const v = +b.dataset.preset; const f = $('#mutebox', el); const unit = v % 1440 === 0 ? 1440 : v % 60 === 0 ? 60 : 1; f.amt.value = v / unit; f.unit.value = unit; }));
@@ -346,7 +422,7 @@
   function wire() {
     VC.on('msg', async (d) => {
       if (S.msgs[d.room] && d.room === S.room) {
-        try { addMessage(await VC.api('/api/messages/' + d.id)); } catch (e) { /* ignore */ }
+        try { addMessage(await VC.api('/api/messages/' + d.id), true); } catch (e) { /* ignore */ }
       } else {
         delete S.msgs[d.room];
         const info = roomInfo(d.room);
@@ -359,16 +435,18 @@
     const refetch = async (d) => {
       const list = S.msgs[d.room]; if (!list) return;
       const i = list.findIndex(m => m.id === d.id); if (i < 0) return;
-      try { list[i] = await VC.api('/api/messages/' + d.id); } catch (e) { list[i] = { ...list[i], deleted: true, text: '', image: null }; }
+      try { list[i] = await VC.api('/api/messages/' + d.id); } catch (e) { list.splice(i, 1); }
       if (d.room === S.room) drawMsgs(false);
     };
     VC.on('del', refetch);
     VC.on('react', refetch);
+    VC.on('typing', (d) => { typers[d.uid] = { room: d.room, name: d.name, until: Date.now() + 5000 }; drawTyping(); });
+    VC.on('close', () => { liveOn = false; drawLive(); });
     VC.on('presence', (d) => { const m = memberById(d.uid); if (m) { m.presence = d.presence; drawMembers(); } else reload(); });
     VC.on('user', async (d) => { try { const u = await VC.api('/api/users/' + d.uid); const i = S.boot.members.findIndex(m => m.id === d.uid); if (i >= 0) S.boot.members[i] = u; else S.boot.members.push(u); if (d.uid === S.me.id) { S.me = await VC.me(true); drawHead(); drawMe(); } drawMembers(); } catch (e) { /* ignore */ } });
     VC.on('channels', () => reload().then(() => { if (!roomInfo(S.room)) openRoom(null); }));
     VC.on('refresh', async () => { S.me = await VC.me(true); await reload(); });
-    VC.on('open', () => { if (S.room && S.msgs[S.room]) { const list = S.msgs[S.room]; const last = list.length ? list[list.length - 1].id : 0; VC.api(`/api/rooms/${S.room}/messages?after=${last}`).then(n => n.forEach(addMessage)).catch(() => {}); } });
+    VC.on('open', () => { liveOn = true; drawLive(); if (S.room && S.msgs[S.room]) { const list = S.msgs[S.room]; const last = list.length ? list[list.length - 1].id : 0; VC.api(`/api/rooms/${S.room}/messages?after=${last}`).then(n => n.forEach(addMessage)).catch(() => {}); } });
   }
 
   // ── boot ──

@@ -62,13 +62,24 @@
     const m = VC.modal(`<div class="pad stack"><p class="p" style="color:var(--text)">${VC.esc(text)}</p><div class="row"><button class="btn bd" data-yes>${VC.esc(yes)}</button><button class="btn bg" data-close>Cancel</button></div></div>`, { label: 'Confirm', width: 420, onClose: () => res(false) });
     m.el.querySelector('[data-yes]').onclick = () => { res(true); m.close(); };
   });
-  VC.lightbox = (src, alt) => {
+  // Full-screen viewer for pictures and videos. kind: 'image' | 'video' | 'youtube'
+  VC.lightbox = (src, alt, kind = 'image') => {
     const d = document.createElement('div');
     d.className = 'lightbox';
-    d.innerHTML = `<img src="${VC.esc(src)}" alt="${VC.esc(alt || '')}">`;
-    d.onclick = () => d.remove();
+    d.setAttribute('role', 'dialog');
+    d.setAttribute('aria-modal', 'true');
+    const inner = kind === 'youtube'
+      ? `<div class="lb-frame"><iframe src="https://www.youtube-nocookie.com/embed/${VC.esc(src)}?autoplay=1&rel=0" title="${VC.esc(alt || 'Video')}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`
+      : kind === 'video' ? `<video src="${VC.esc(src)}" controls autoplay playsinline></video>`
+      : `<img src="${VC.esc(src)}" alt="${VC.esc(alt || '')}">`;
+    d.innerHTML = `${inner}<button class="lb-x" type="button" aria-label="Close">×</button>${kind === 'image' ? `<a class="lb-open mono" href="${VC.esc(src)}" target="_blank" rel="noopener">OPEN ORIGINAL ↗</a>` : ''}`;
+    const close = () => { d.remove(); document.removeEventListener('keydown', key); };
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.classList.contains('lb-x') || (kind === 'image' && e.target.tagName === 'IMG')) close(); });
+    document.addEventListener('keydown', key);
     document.body.appendChild(d);
   };
+
 
   // ── API + auth ──
   VC.token = () => localStorage.getItem(TOKEN_KEY) || '';
@@ -140,10 +151,10 @@
   VC.connect = () => {
     if (!API || !VC.token() || (ws && ws.readyState <= 1)) return;
     ws = new WebSocket(API.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(VC.token()));
-    ws.onopen = () => { wsTries = 0; emit('open', {}); clearInterval(pingT); pingT = setInterval(() => ws.readyState === 1 && ws.send('ping'), 30000); };
+    ws.onopen = () => { wsTries = 0; VC.live = true; emit('open', {}); clearInterval(pingT); pingT = setInterval(() => ws.readyState === 1 && ws.send('ping'), 30000); };
     ws.onmessage = (e) => { if (e.data === 'pong') return; let d; try { d = JSON.parse(e.data); } catch (x) { return; } emit(d.t, d); };
     ws.onclose = (e) => {
-      clearInterval(pingT); emit('close', {});
+      clearInterval(pingT); VC.live = false; emit('close', {});
       if (e.code === 4001) return;
       if (!VC.token()) return;
       setTimeout(VC.connect, Math.min(30000, 1000 * 2 ** wsTries++));

@@ -2,7 +2,7 @@
 import { ChatHub } from './hub.js';
 import {
   RANK, now, HttpError, fail, json, randomToken, body, str, int, getSetting, setSetting,
-  apiBase, publicUser, isoWeekKey, monthKey, REACTIONS, PRESENCES, IMAGE_TYPES, UPLOAD_PURPOSES
+  apiBase, publicUser, isoWeekKey, monthKey, REACTIONS, PRESENCES, IMAGE_TYPES, UPLOAD_PURPOSES, MEDIA_RE
 } from './lib.js';
 import { adminRoutes } from './admin.js';
 
@@ -221,13 +221,14 @@ async function hydrateMessages(env, rows, base, viewer, online) {
       image: r.image_key && !r.deleted ? `${base}/media/${r.image_key}` : null,
       created_at: r.created_at,
       user: publicUser(users[r.user_id], base, online, viewer),
-      reply: rep ? { id: rep.id, user: users[rep.user_id] ? users[rep.user_id].display_name : 'Unknown', text: rep.deleted ? '(deleted)' : rep.text.slice(0, 120) } : null,
+      reply: rep && !rep.deleted ? { id: rep.id, user: users[rep.user_id] ? users[rep.user_id].display_name : 'Unknown', text: rep.text.replace(MEDIA_RE, '[media]').slice(0, 120) } : null,
       reactions: reacts[r.id] || []
     };
   });
 }
 
-function automodCheck(text, am) {
+function automodCheck(raw, am) {
+  const text = raw.replace(MEDIA_RE, ' ');
   const t = text.toLowerCase();
   if (am.invites && /(discord\.gg\/|discord\.com\/invite|cfx\.re\/join|fivem:\/\/)/i.test(text)) return 'Server invites are not allowed.';
   if (am.links && /(https?:\/\/|www\.)/i.test(text)) return 'Links are not allowed here.';
@@ -433,8 +434,8 @@ async function route(req, env, url, ctx) {
     const before = int(url.searchParams.get('before'), 0);
     const after = int(url.searchParams.get('after'), 0);
     let rows;
-    if (after) rows = (await env.DB.prepare('SELECT * FROM messages WHERE room = ? AND id > ? ORDER BY id ASC LIMIT 50').bind(room, after).all()).results;
-    else rows = (await env.DB.prepare(`SELECT * FROM messages WHERE room = ? ${before ? 'AND id < ?' : ''} ORDER BY id DESC LIMIT 50`).bind(...(before ? [room, before] : [room])).all()).results.reverse();
+    if (after) rows = (await env.DB.prepare('SELECT * FROM messages WHERE room = ? AND id > ? AND deleted = 0 ORDER BY id ASC LIMIT 50').bind(room, after).all()).results;
+    else rows = (await env.DB.prepare(`SELECT * FROM messages WHERE room = ? AND deleted = 0 ${before ? 'AND id < ?' : ''} ORDER BY id DESC LIMIT 50`).bind(...(before ? [room, before] : [room])).all()).results.reverse();
     const online = await onlineMap(env);
     return json(await hydrateMessages(env, rows, base, u, online));
   }
@@ -483,7 +484,7 @@ async function route(req, env, url, ctx) {
   if ((r = p.match(/^\/api\/messages\/(\d+)$/)) && m === 'GET') {
     const u = await need(req, env);
     const row = await env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(+r[1]).first();
-    if (!row) fail(404, 'Message not found.');
+    if (!row || row.deleted) fail(404, 'Message not found.');
     await canSeeRoom(env, u, row.room);
     const [msg] = await hydrateMessages(env, [row], base, u, await onlineMap(env));
     return json(msg);
@@ -510,6 +511,16 @@ async function route(req, env, url, ctx) {
     if (ex) await env.DB.prepare('DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?').bind(row.id, u.id, b.emoji).run();
     else await env.DB.prepare('INSERT INTO reactions (message_id, user_id, emoji) VALUES (?, ?, ?)').bind(row.id, u.id, b.emoji).run();
     await hubPost(env, '/broadcast', { payload: { t: 'react', room: row.room, id: row.id } });
+    return json({ ok: true });
+  }
+  if (p === '/api/typing' && m === 'POST') {
+    const u = await need(req, env);
+    const b = await body(req);
+    if (!/^[cd]:\d+$/.test(b.room || '')) fail(400, 'Bad room.');
+    const info = await canSeeRoom(env, u, b.room);
+    if (u.muted_until > now()) return json({ ok: true });
+    const aud = info.kind === 'd' ? { users: [info.other] } : (info.ch.staff_only ? { minRank: RANK.mod } : {});
+    await hubPost(env, '/broadcast', { ...aud, except: u.id, payload: { t: 'typing', room: b.room, uid: u.id, name: u.display_name } });
     return json({ ok: true });
   }
   if (p === '/api/read' && m === 'POST') {

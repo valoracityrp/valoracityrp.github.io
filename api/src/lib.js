@@ -99,7 +99,10 @@ export function monthKey(d = new Date()) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-export const REACTIONS = ['♥', '▲', 'GG', 'LOL'];
+export const REACTIONS = ['😀', '❤️', '😂', '😢', '😡', '👍', '✅', '🔥'];
+
+// Links that the chat shows as pictures or videos (allowed even when auto-mod blocks links)
+export const MEDIA_RE = /https?:\/\/[^\s]*?(?:\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)(?:\?[^\s]*)?|(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/)|youtu\.be\/)[\w-]{6,}[^\s]*)(?=\s|$)/gi;
 export const PRESENCES = ['online', 'idle', 'dnd', 'invisible'];
 export const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 export const UPLOAD_PURPOSES = ['avatar', 'banner', 'chat', 'gallery', 'staff', 'donate'];
