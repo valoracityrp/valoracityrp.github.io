@@ -134,3 +134,15 @@ textarea.in{resize:vertical;line-height:1.5}
 .lightbox{position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
 .lightbox img{max-height:90vh;max-width:95vw;border:1px solid var(--line2)}
 .thumb{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#0E1119;border:1px solid var(--line2);cursor:zoom-in}
+
+/* home: server panel */
+.srv{display:flex;flex-wrap:wrap;align-items:stretch;margin-top:-1px}
+.srv-stats{display:flex;align-items:center;gap:28px;padding:22px 28px;flex:1 1 280px;min-width:0;border-right:1px solid var(--line)}
+.srv-sep{width:1px;align-self:stretch;background:var(--line)}
+.srv-dot{width:10px;height:10px;flex:none}
+.srv-connect{flex:2 1 300px;min-width:0;padding:18px 24px;display:flex;flex-direction:column;gap:10px;justify-content:center}
+.srv-cmd{display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line2);padding:6px 6px 6px 14px;min-height:50px}
+.srv-cmd code{flex:1;min-width:0;font:600 16px 'JetBrains Mono',monospace;color:var(--amber);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+kbd{font:600 11px 'JetBrains Mono',monospace;color:var(--amber);border:1px solid #78530F;padding:1px 6px}
+@media (max-width:700px){.srv-stats{border-right:0;border-bottom:1px solid var(--line)}}
+@media (max-width:480px){.srv-connect{padding:16px}.srv-cmd code{font-size:14px}}

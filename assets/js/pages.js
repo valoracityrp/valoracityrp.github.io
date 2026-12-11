@@ -41,11 +41,17 @@
         <div style="position:absolute;inset:-2%;border:1px dashed rgba(34,211,238,.35);border-radius:50%"></div>
         <img src="assets/img/emblem.webp" alt="Valora City Roleplay emblem" width="400" height="400" style="position:relative;width:400px;max-width:100%;height:auto">
       </div></div></section>
-    <section class="wrap"><div class="grid" style="--min:220px;gap:0;border:1px solid var(--line);border-top:0">
-      <div class="pad stack" style="gap:6px;border-right:1px solid var(--line)"><span class="k c-muted">Status</span><span class="row" style="gap:10px;font:700 22px Oxanium,sans-serif;color:${stateLbl[1]}"><span style="width:10px;height:10px;background:${stateLbl[1]};box-shadow:0 0 10px ${stateLbl[1]}"></span>${stateLbl[0]}</span></div>
-      <div class="pad stack" style="gap:6px;border-right:1px solid var(--line)"><span class="k c-muted">Players</span><span style="font:700 22px Oxanium,sans-serif;color:#fff">${s.players} <span class="c-muted">/ ${s.max}</span></span></div>
-      <div class="pad stack" style="gap:6px;border-right:1px solid var(--line)"><span class="k c-muted">Manual connect</span><span style="font-size:14px;line-height:1.45">Copy the command, open FiveM, press <strong class="c-amber">F8</strong> and paste it.</span></div>
-      <div class="pad row"><button class="btn bg" type="button" id="copy" style="width:100%" ${s.command ? '' : 'disabled'}>Copy command</button></div>
+    <section class="wrap"><div class="hud srv">
+      <div class="srv-stats">
+        <div class="stack" style="gap:4px"><span class="k c-muted">Status</span><span class="row" style="gap:10px;font:700 24px Oxanium,sans-serif;color:${stateLbl[1]};flex-wrap:nowrap"><span class="srv-dot" style="background:${stateLbl[1]};box-shadow:0 0 12px ${stateLbl[1]}"></span>${stateLbl[0]}</span></div>
+        <div class="srv-sep"></div>
+        <div class="stack" style="gap:4px"><span class="k c-muted">Players</span><span style="font:700 24px Oxanium,sans-serif;color:#fff">${s.players}<span class="c-muted" style="font-size:18px"> / ${s.max}</span></span></div>
+      </div>
+      <div class="srv-connect">
+        <div class="row between" style="gap:8px"><span class="k c-muted">Manual connect</span><span class="small c-muted">Open FiveM → press <kbd>F8</kbd> → paste → Enter</span></div>
+        ${s.command ? `<div class="srv-cmd"><span class="mono" aria-hidden="true" style="color:var(--cyan)">&gt;</span><code id="cmd">${esc(s.command)}</code><button class="btn bp sm" type="button" id="copy">${svg('M9 9h11v11H9zM5 15H4V4h11v1', 'currentColor', 15)}Copy</button></div>`
+          : `<div class="srv-cmd"><span class="small c-muted">The server address will show here soon.</span></div>`}
+      </div>
     </div></section>
     <section class="wrap mt32" style="padding-top:40px"><p class="k">// 01 — Explore</p><h2 class="h up" style="font-size:36px;margin-top:10px">Everything about the city</h2>
       <div class="grid mt24" style="--min:250px">
@@ -57,7 +63,7 @@
     <section class="wrap" style="padding-top:72px"><div class="hud gbg row between" style="padding:36px;gap:28px">
       <div class="stack" style="flex:1 1 420px;gap:10px"><p class="k c-amber">// 03 — The team</p><h2 class="h up" style="font-size:30px">Meet the people running the city</h2><p class="p">Owner, admins, moderators and general staff — know who to reach when you need help.</p></div>
       <a class="btn bp" href="staff.html">View staff team</a></div></section>`;
-    $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(s.command); VC.toast('Copied: ' + s.command, 'ok'); } catch (e) { VC.toast(s.command); } };
+    if ($('#copy')) $('#copy').onclick = async () => { const b = $('#copy'); try { await navigator.clipboard.writeText(s.command); } catch (e) { const r = document.createRange(); r.selectNodeContents($('#cmd')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); } b.lastChild.textContent = 'Copied!'; VC.toast('Copied — now paste it in F8', 'ok'); setTimeout(() => (b.lastChild.textContent = 'Copy'), 2000); };
     try {
       const ups = (await VC.api('/api/updates')).slice(0, 3);
       $('#latest').innerHTML = ups.length ? ups.map(u => `<article class="hud pad stack"><span class="chip ${updChip(u.type)}" style="align-self:flex-start">${esc(u.type)}</span><h3 class="h" style="font-size:21px">${esc(u.title)}</h3><p class="p" style="font-size:15px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(u.body)}</p><span class="mono c-muted" style="font-size:12px">${VC.date(u.created_at).toUpperCase()} · ${esc(u.author).toUpperCase()}</span></article>`).join('') : '<div class="empty">No updates yet.</div>';
