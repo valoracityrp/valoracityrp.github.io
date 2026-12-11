@@ -1,0 +1,6 @@
+# GitHub Pages: publish the website, not the backend or game files.
+exclude:
+  - api
+  - fivem
+  - README.md
+  - SETUP.md

@@ -1,0 +1,28 @@
+# Valora City Roleplay — backend
+name = "valora-api"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+SITE_ORIGIN = "https://valoracityrp.github.io"
+DEV_ORIGINS = "http://localhost:8080"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "valora-db"
+database_id = "PASTE_D1_DATABASE_ID_HERE"
+
+[[kv_namespaces]]
+binding = "MEDIA"
+id = "PASTE_KV_NAMESPACE_ID_HERE"
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "ChatHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatHub"]
+
+[observability]
+enabled = true

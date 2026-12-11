@@ -1,0 +1,65 @@
+# Deploys the Valora City backend (Cloudflare Worker + D1 + KV) whenever api/ changes.
+# Needs these GitHub repository secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
+#   DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, OWNER_DISCORD_ID, SERVER_KEY
+name: Deploy backend
+
+on:
+  push:
+    branches: [main]
+    paths: ['api/**', '.github/workflows/deploy-api.yml']
+  workflow_dispatch:
+
+concurrency: deploy-api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+
+      - name: Find or create the database and image storage
+        run: |
+          DB_ID=$(npx wrangler d1 list --json | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const x=JSON.parse(d).find(r=>r.name==='valora-db');console.log(x?x.uuid:'')})")
+          if [ -z "$DB_ID" ]; then
+            npx wrangler d1 create valora-db
+            DB_ID=$(npx wrangler d1 list --json | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const x=JSON.parse(d).find(r=>r.name==='valora-db');console.log(x?x.uuid:'')})")
+          fi
+          KV_ID=$(npx wrangler kv namespace list | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const x=JSON.parse(d).find(r=>/valora-media$/.test(r.title));console.log(x?x.id:'')})")
+          if [ -z "$KV_ID" ]; then
+            npx wrangler kv namespace create valora-media
+            KV_ID=$(npx wrangler kv namespace list | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const x=JSON.parse(d).find(r=>/valora-media$/.test(r.title));console.log(x?x.id:'')})")
+          fi
+          test -n "$DB_ID" && test -n "$KV_ID"
+          sed -i "s/PASTE_D1_DATABASE_ID_HERE/$DB_ID/; s/PASTE_KV_NAMESPACE_ID_HERE/$KV_ID/" wrangler.toml
+          echo "Database: $DB_ID  Images: $KV_ID"
+
+      - name: Update database tables
+        run: |
+          npx wrangler d1 execute valora-db --remote --file=schema.sql
+          npx wrangler d1 execute valora-db --remote --file=seed.sql
+
+      - name: Deploy the Worker
+        run: npx wrangler deploy
+
+      - name: Save secrets
+        env:
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
+          OWNER_DISCORD_ID: ${{ secrets.OWNER_DISCORD_ID }}
+          SERVER_KEY: ${{ secrets.SERVER_KEY }}
+        run: |
+          node -e "const k=['DISCORD_CLIENT_ID','DISCORD_CLIENT_SECRET','OWNER_DISCORD_ID','SERVER_KEY'];const o={};for(const n of k)if(process.env[n])o[n]=process.env[n];require('fs').writeFileSync('/tmp/secrets.json',JSON.stringify(o))"
+          npx wrangler secret bulk /tmp/secrets.json
+          rm /tmp/secrets.json
