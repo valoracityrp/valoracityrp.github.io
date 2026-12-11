@@ -1,7 +1,7 @@
 -- valora_web: tells the Valora City website that the server is online,
 -- how many players are in, and adds playtime for the leaderboard.
 -- Put these two lines in server.cfg (before `ensure valora_web`):
---   set valora_api "https://valora-api.YOUR-SUBDOMAIN.workers.dev"
+--   set valora_api "https://valora-api.nodedevelopmentfivem.workers.dev"
 --   set valora_key "THE SAME SERVER_KEY YOU PUT IN GITHUB SECRETS"
 
 local API = GetConvar('valora_api', '')
