@@ -274,6 +274,26 @@ async function route(req, env, url, ctx) {
     const donate = d.on && d.qr_key ? { qr: `${base}/media/${d.qr_key}`, name: d.name || '', message: d.message || '', discord: d.discord == null ? 'bosskatzzz' : d.discord } : null;
     return json({ server: await serverStatus(env), announcement: showAnn ? ann : null, links, donate });
   }
+  if (p === '/api/visit' && m === 'POST') {
+    const b = await body(req);
+    const vid = String(b.vid || '').replace(/[^a-f0-9]/g, '').slice(0, 32);
+    if (vid.length < 16) fail(400, 'Bad visitor id.');
+    const cc = String((req.cf && req.cf.country) || 'XX').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'XX';
+    await env.DB.prepare('INSERT INTO visitors (vid, country, first_seen, last_seen) VALUES (?, ?, ?, ?) ON CONFLICT(vid) DO UPDATE SET last_seen = excluded.last_seen')
+      .bind(vid, cc === 'T1' ? 'XX' : cc, now(), now()).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/stats' && m === 'GET') {
+    const dayStart = new Date(); dayStart.setUTCHours(-8, 0, 0, 0); if (Date.now() - dayStart.getTime() >= 86400000) dayStart.setUTCDate(dayStart.getUTCDate() + 1);
+    const q = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
+    const countries = (await env.DB.prepare("SELECT country c, COUNT(*) n FROM visitors WHERE country != 'XX' GROUP BY country ORDER BY n DESC LIMIT 40").all()).results;
+    return json({
+      members: await q('SELECT COUNT(*) n FROM users WHERE banned = 0'),
+      visitors: await q('SELECT COUNT(*) n FROM visitors'),
+      today: await q('SELECT COUNT(*) n FROM visitors WHERE last_seen >= ?', dayStart.getTime()),
+      countries
+    }, 200, { 'Cache-Control': 'public, max-age=60' });
+  }
   if (p === '/api/features' && m === 'GET') {
     return json((await env.DB.prepare('SELECT * FROM features ORDER BY sort, id').all()).results);
   }

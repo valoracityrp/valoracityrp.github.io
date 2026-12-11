@@ -60,10 +60,31 @@
       </div></section>
     <section class="wrap" style="padding-top:72px"><div class="row between" style="align-items:flex-end"><div><p class="k">// 02 — Updates</p><h2 class="h up" style="font-size:36px;margin-top:10px">Latest from the city</h2></div><a href="updates.html" class="mono" style="font-size:12px;letter-spacing:.1em">ALL UPDATES →</a></div>
       <div class="grid mt24" style="--min:320px" id="latest"><div class="spinner"></div></div></section>
+    <section class="wrap" style="padding-top:72px"><p class="k c-green">// 03 — Community</p><h2 class="h up" style="font-size:36px;margin-top:10px">The city in numbers</h2>
+      <div class="grid mt24" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))" id="nums">${['Registered members', 'Site visitors', 'Visitors today'].map(l => `<div class="hud pad stack" style="gap:6px"><span class="k c-muted">${l}</span><span class="h" style="font-size:40px;line-height:1">—</span></div>`).join('')}</div>
+      <div class="hud pad mt16 stack" style="gap:14px"><div class="row between"><span class="k">Visitors by country</span><span class="small c-muted" id="ccount"></span></div><div class="flags" id="flags"><div class="spinner"></div></div></div>
+    </section>
     <section class="wrap" style="padding-top:72px"><div class="hud gbg row between" style="padding:36px;gap:28px">
-      <div class="stack" style="flex:1 1 420px;gap:10px"><p class="k c-amber">// 03 — The team</p><h2 class="h up" style="font-size:30px">Meet the people running the city</h2><p class="p">Owner, admins, moderators and general staff — know who to reach when you need help.</p></div>
+      <div class="stack" style="flex:1 1 420px;gap:10px"><p class="k c-amber">// 04 — The team</p><h2 class="h up" style="font-size:30px">Meet the people running the city</h2><p class="p">Owner, admins, moderators and general staff — know who to reach when you need help.</p></div>
       <a class="btn bp" href="staff.html">View staff team</a></div></section>`;
     if ($('#copy')) $('#copy').onclick = async () => { const b = $('#copy'); try { await navigator.clipboard.writeText(s.command); } catch (e) { const r = document.createRange(); r.selectNodeContents($('#cmd')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); } b.lastChild.textContent = 'Copied!'; VC.toast('Copied — now paste it in F8', 'ok'); setTimeout(() => (b.lastChild.textContent = 'Copy'), 2000); };
+    (async () => {
+      try {
+        const st = await VC.api('/api/stats');
+        const fmt = (n) => Number(n || 0).toLocaleString();
+        const tiles = [[st.members, 'var(--cyan)'], [st.visitors, 'var(--mag)'], [st.today, 'var(--green)']];
+        $$('#nums .h').forEach((el, i) => { el.style.color = tiles[i][1]; countUp(el, tiles[i][0]); });
+        const names = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { return null; } })();
+        $('#ccount').textContent = st.countries.length ? `${st.countries.length} ${st.countries.length === 1 ? 'country' : 'countries'}` : '';
+        $('#flags').innerHTML = st.countries.length ? st.countries.map(c => { const nm = names ? names.of(c.c) : c.c; return `<div class="flag" title="${esc(nm)}"><img src="https://flagcdn.com/w40/${esc(c.c.toLowerCase())}.png" srcset="https://flagcdn.com/w80/${esc(c.c.toLowerCase())}.png 2x" width="32" height="24" alt="${esc(nm)}" loading="lazy"><span class="cc">${esc(c.c)}</span><span class="n">${fmt(c.n)}</span></div>`; }).join('') : '<p class="p small">Visitor flags will appear here soon.</p>';
+      } catch (e) { $('#flags').innerHTML = '<p class="p small">Stats are loading — check back in a moment.</p>'; }
+    })();
+    function countUp(el, to) {
+      const n = Number(to || 0), t0 = performance.now(), dur = 900;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || n < 5) { el.textContent = n.toLocaleString(); return; }
+      const step = (t) => { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))).toLocaleString(); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    }
     try {
       const ups = (await VC.api('/api/updates')).slice(0, 3);
       $('#latest').innerHTML = ups.length ? ups.map(u => `<article class="hud pad stack"><span class="chip ${updChip(u.type)}" style="align-self:flex-start">${esc(u.type)}</span><h3 class="h" style="font-size:21px">${esc(u.title)}</h3><p class="p" style="font-size:15px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(u.body)}</p><span class="mono c-muted" style="font-size:12px">${VC.date(u.created_at).toUpperCase()} · ${esc(u.author).toUpperCase()}</span></article>`).join('') : '<div class="empty">No updates yet.</div>';

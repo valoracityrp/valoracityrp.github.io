@@ -272,5 +272,16 @@
       else VC.modal('<div class="pad stack"><h2 class="h up" style="font-size:20px">Install on iPhone</h2><p class="p">Tap the <strong>Share</strong> button in Safari, then <strong>Add to Home Screen</strong>.</p><button class="btn bp" data-close>Got it</button></div>', { label: 'Install app', width: 420 });
     };
   }
+  // count this browser once a day for the Home page visitor counter (country only, no personal data)
+  (function visit() {
+    if (!API) return;
+    try {
+      let vid = localStorage.getItem('vc_vid');
+      if (!vid) { const a = new Uint8Array(16); crypto.getRandomValues(a); vid = [...a].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('vc_vid', vid); }
+      const day = new Date().toDateString();
+      if (localStorage.getItem('vc_vday') === day) return;
+      fetch(API + '/api/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid }) }).then(r => { if (r.ok) localStorage.setItem('vc_vday', day); }).catch(() => {});
+    } catch (e) { /* storage blocked */ }
+  })();
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 })();

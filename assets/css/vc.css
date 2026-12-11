@@ -161,3 +161,10 @@ kbd{font:600 11px 'JetBrains Mono',monospace;color:var(--amber);border:1px solid
 ::-webkit-scrollbar-thumb{background:#2A3142;border-radius:8px}
 ::-webkit-scrollbar-thumb:hover{background:#3B4458}
 ::-webkit-scrollbar-corner{background:transparent}
+
+/* home: visitor flags */
+.flags{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.flag{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);padding:8px 10px}
+.flag img{width:32px;height:24px;object-fit:cover;border:1px solid var(--line2);flex:none}
+.flag .cc{font:600 12px 'JetBrains Mono',monospace;color:var(--muted)}
+.flag .n{margin-left:auto;font:700 15px Oxanium,sans-serif;color:#fff}
