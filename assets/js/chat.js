@@ -219,7 +219,7 @@
         ${m.reply ? `<div class="small c-muted" style="border-left:2px solid var(--line2);padding-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">↳ <strong style="color:var(--text)">${esc(m.reply.user)}</strong> ${esc(m.reply.text)}</div>` : ''}
         ${grouped ? '' : `<div class="row" style="gap:10px"><button type="button" class="name r-${u.role}" data-prof="${u.id || ''}" data-fm="${m.id}">${esc(u.name)}</button>${VC.roleChip(u.role)}<span class="mono c-muted" style="font-size:11px">${VC.time(m.created_at)}</span></div>`}
         ${(() => { const sm = splitMedia(m.text); const list = sm.media.slice(); if (m.image) list.unshift({ kind: 'image', url: m.image }); return `${sm.rest ? `<p class="body">${linkify(sm.rest)}</p>` : ''}${mediaHtml(list, u.name)}`; })()}
-        ${m.reactions && m.reactions.length ? `<div class="row" style="gap:4px">${m.reactions.map(r => `<button type="button" class="rx ${r.me ? 'me' : ''}" data-react="${esc(r.emoji)}" data-rid="${m.id}" aria-label="${esc(r.emoji)} reaction, ${r.n}">${esc(r.emoji)} ${r.n}</button>`).join('')}</div>` : ''}
+        ${m.reactions && m.reactions.length ? `<div class="row" style="gap:4px">${m.reactions.map(r => `<button type="button" class="rx ${r.me ? 'me' : ''}" data-react="${esc(r.emoji)}" data-rid="${m.id}" title="${r.me ? 'Click to remove your reaction' : 'Click to react with ' + esc(r.emoji)}" aria-pressed="${r.me}" aria-label="${esc(r.emoji)} reaction, ${r.n}${r.me ? ', yours — click to remove' : ''}">${esc(r.emoji)} ${r.n}</button>`).join('')}</div>` : ''}
       </div>
       ${m.pending ? '' : `<span class="ma"><button type="button" class="btn bg xs" data-reply="${m.id}">Reply</button><button type="button" class="btn bg xs" data-rpick="${m.id}">React</button>${canDelOwn ? `<button type="button" class="btn bd xs" data-delown="${m.id}">Delete</button>` : ''}</span>`}
     </div>`;
@@ -251,7 +251,8 @@
     d.id = 'rpk';
     d.className = 'row';
     d.style.cssText = 'position:absolute;right:8px;top:20px;z-index:10;gap:4px;background:var(--panel);border:1px solid var(--cyan);padding:6px';
-    d.innerHTML = S.boot.reactions.map(r => `<button type="button" class="tab" style="min-height:32px;padding:3px 10px" data-r="${esc(r)}">${esc(r)}</button>`).join('');
+    const mine = new Set(((S.msgs[S.room] || []).find(x => x.id === id) || { reactions: [] }).reactions.filter(r => r.me).map(r => r.emoji));
+    d.innerHTML = S.boot.reactions.map(r => `<button type="button" class="tab${mine.has(r) ? ' on' : ''}" style="min-height:32px;padding:3px 10px;font-size:16px" data-r="${esc(r)}" title="${mine.has(r) ? 'Remove your reaction' : 'React'}">${esc(r)}</button>`).join('');
     btn.closest('.msg').appendChild(d);
     $$('[data-r]', d).forEach(b => (b.onclick = () => { d.remove(); react(id, b.dataset.r); }));
     setTimeout(() => document.addEventListener('click', function off(e) { if (!d.contains(e.target)) { d.remove(); document.removeEventListener('click', off); } }), 0);
