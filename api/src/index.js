@@ -271,7 +271,7 @@ async function route(req, env, url, ctx) {
     const showAnn = ann.on && ann.text && (!ann.until || ann.until > now());
     const links = await getSetting(env, 'links', { discord: '' });
     const d = await getSetting(env, 'donate', { on: false });
-    const donate = d.on && d.qr_key ? { qr: `${base}/media/${d.qr_key}`, name: d.name || '', message: d.message || '' } : null;
+    const donate = d.on && d.qr_key ? { qr: `${base}/media/${d.qr_key}`, name: d.name || '', message: d.message || '', discord: d.discord == null ? 'bosskatzzz' : d.discord } : null;
     return json({ server: await serverStatus(env), announcement: showAnn ? ann : null, links, donate });
   }
   if (p === '/api/features' && m === 'GET') {

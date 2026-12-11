@@ -230,9 +230,12 @@
       <div style="background:#fff;padding:12px;border:1px solid var(--line2)"><img src="${VC.esc(d.qr)}" alt="Donation QR code" style="display:block;width:min(240px,34vh,70vw);height:auto"></div>
       ${d.name ? `<div class="stack" style="gap:2px"><span class="k c-muted" style="font-size:10px">Account name</span><span class="h" style="font-size:17px">${VC.esc(d.name)}</span></div>` : ''}
       <p class="small c-muted" style="margin:0">Scan with GCash, Maya, MariBank, GoTyme or any bank app that supports QR Ph.</p>
+      ${d.discord ? `<div class="row" style="gap:12px;flex-wrap:nowrap;text-align:left;border:1px solid #3B3F8F;background:#10122A;padding:12px 14px;width:100%"><span style="flex:none;color:#A5B4FC">${VC.ICON_DISCORD}</span><span style="font-size:14px;line-height:1.45;color:var(--text)">After donating, send a <strong>screenshot of your successful transfer</strong> to <strong style="color:#A5B4FC">@${VC.esc(d.discord)}</strong> on Discord.</span><button type="button" class="btn bg sm" data-copydc="${VC.esc(d.discord)}" style="flex:none">Copy</button></div>` : ''}
       <p class="small" style="margin:0;border:1px dashed #78530F;padding:8px 12px;color:var(--amber)">Donations are voluntary and only help pay for Hosting, FiveM Server Key and Monthly Server Needs.</p>
       <div class="row" style="justify-content:center"><a class="btn bg sm" href="${VC.esc(d.qr)}" download="valora-donate-qr" target="_blank" rel="noopener">Save QR</a><button class="btn bp sm" type="button" data-close>Close</button></div>
     </div>`, { label: 'Donate', width: 480 });
+    const cb = document.querySelector('[data-copydc]');
+    if (cb) cb.onclick = async () => { try { await navigator.clipboard.writeText(cb.dataset.copydc); cb.textContent = 'Copied!'; setTimeout(() => (cb.textContent = 'Copy'), 1800); } catch (e) { VC.toast(cb.dataset.copydc); } };
   };
   VC.signinButtons = () => VC.$$('[data-signin]').forEach((b) => (b.onclick = VC.signIn));
 

@@ -116,7 +116,7 @@ export async function adminRoutes({ req, env, url, p, m, base, need, hubPost, mo
       };
     } else if (r[1] === 'donate') {
       if (b.qr_key && !String(b.qr_key).startsWith('donate/')) fail(400, 'Bad image.');
-      v = { on: !!b.on && !!b.qr_key, qr_key: b.qr_key || '', name: str(b.name, 60), message: str(b.message, 300) };
+      v = { on: !!b.on && !!b.qr_key, qr_key: b.qr_key || '', name: str(b.name, 60), message: str(b.message, 300), discord: str(b.discord, 40).replace(/^@/, '') };
     } else if (r[1] === 'links') {
       const d = str(b.discord, 200);
       if (d && !/^https:\/\/(discord\.gg|discord\.com\/invite)\//i.test(d)) fail(400, 'Use a Discord invite link like https://discord.gg/yourcode');

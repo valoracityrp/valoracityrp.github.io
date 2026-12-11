@@ -278,7 +278,8 @@
   };
 
   PANES.donations = async () => {
-    const d = Object.assign({ on: false, qr_key: '', name: '', message: '' }, (await settings()).donate);
+    const d = Object.assign({ on: false, qr_key: '', name: '', message: '', discord: 'bosskatzzz' }, (await settings()).donate);
+    if (d.discord == null) d.discord = 'bosskatzzz';
     let qrUrl = d.qr_key ? `${VC.apiBase}/media/${d.qr_key}` : '';
     const draw = () => {
       P(panel('Donations', `<p class="p small">Adds a <strong class="c-mag">Donate</strong> button to the menu and footer. It opens a popup with your QR code. No amounts or goals are shown.</p>
@@ -287,13 +288,14 @@
           <form id="dfm" class="stack" style="flex:1 1 300px">
             <label class="lbl">Account name shown (optional)<input class="in" name="name" maxlength="60" value="${esc(d.name)}" placeholder="e.g. Valora City RP"></label>
             <label class="lbl">Message<textarea class="in" name="message" rows="3" maxlength="300" placeholder="Donations help keep the server online…">${esc(d.message)}</textarea></label>
+            <label class="lbl">Discord username for donation screenshots<input class="in" name="discord" maxlength="40" value="${esc(d.discord)}" placeholder="bosskatzzz"></label>
             <label class="check"><input type="checkbox" name="on" ${d.on ? 'checked' : ''}>Show the Donate button on the website</label>
             <div class="row"><button class="btn bp" type="submit">Save</button>${qrUrl ? '<button class="btn bg" type="button" id="dprev">Preview popup</button>' : ''}</div>
           </form></div>
         <p class="p small">Tip: in GCash, Maya, MariBank or GoTyme, open <em>Receive</em> / <em>QR Ph</em>, save your QR and upload it here. Keep donations perk-free — selling in-game items must go through Tebex.</p>`));
       $('#qrup').onclick = async () => { const f = await VC.pickImage(); if (!f) return; try { const up = await VC.uploadImage(f, 'donate', 900); d.qr_key = up.key; qrUrl = up.url; draw(); ok('QR uploaded — press Save.'); } catch (e) { VC.toast(e.message, 'err'); } };
-      if ($('#dprev')) $('#dprev').onclick = () => { const f = $('#dfm'); VC.donate({ qr: qrUrl, name: f.name.value, message: f.message.value }); };
-      $('#dfm').onsubmit = async (e) => { e.preventDefault(); const f = e.target; if (f.on.checked && !d.qr_key) return VC.toast('Upload your QR image first.', 'err'); Object.assign(d, { name: f.name.value, message: f.message.value, on: f.on.checked }); await api('/api/admin/settings/donate', { method: 'PUT', body: d }); ok(d.on ? 'Donate button is live.' : 'Saved (button hidden).'); VC.site(true); };
+      if ($('#dprev')) $('#dprev').onclick = () => { const f = $('#dfm'); VC.donate({ qr: qrUrl, name: f.name.value, message: f.message.value, discord: f.discord.value.trim().replace(/^@/, '') }); };
+      $('#dfm').onsubmit = async (e) => { e.preventDefault(); const f = e.target; if (f.on.checked && !d.qr_key) return VC.toast('Upload your QR image first.', 'err'); Object.assign(d, { name: f.name.value, message: f.message.value, discord: f.discord.value.trim().replace(/^@/, ''), on: f.on.checked }); await api('/api/admin/settings/donate', { method: 'PUT', body: d }); ok(d.on ? 'Donate button is live.' : 'Saved (button hidden).'); VC.site(true); };
     };
     draw();
   };
